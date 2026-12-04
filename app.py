@@ -508,6 +508,10 @@ async def step_render(video_path: Path):
     settings = build_settings()
     skip_ads = env.get("SKIP_ADS", "true").lower() in {"1", "true", "yes", "on"}
     hook_sec = float(env.get("HOOK_SEC", "2.5"))
+    hook_pause = _env_opt_float(env, "HOOK_PAUSE")
+    if hook_pause is None:
+        hook_pause = 0.35
+    hook_pause = max(0.0, hook_pause)
     with_subtitles = env.get("WITH_SUBTITLES", "true").lower() in {"1", "true", "yes", "on"}
 
     attention_dir = ROOT / env.get("ATTENTION_DIR", "backgrounds/attention")
@@ -548,7 +552,10 @@ async def step_render(video_path: Path):
     STATE.total_clips = total
     STATE.current_clip = 0
     STATE.progress = 0.0
-    STATE.log_line(f"Render: {total} chapters, skip_ads={skip_ads}, project={STATE.project_slug}")
+    STATE.log_line(
+        f"Render: {total} chapters, skip_ads={skip_ads}, "
+        f"hook_pause={hook_pause:.2f}s, project={STATE.project_slug}"
+    )
 
     loop = asyncio.get_event_loop()
 
@@ -573,7 +580,13 @@ async def step_render(video_path: Path):
 
         attention = rng.choice(att_files)
 
-        need_media = max(1.0, clip["duration"] - hook_sec)
+        # Видеоряд должен быть не короче финального аудио: основная история
+        # ускоряется на voice_speed, а хук и пауза добавляются в начало.
+        speed = settings.voice_speed if settings.voice_speed > 0 else 1.0
+        audio_out_dur = clip["duration"] / speed
+        if clip.get("hook_dur"):
+            audio_out_dur += float(clip["hook_dur"]) / speed + hook_pause
+        need_media = max(1.0, audio_out_dur - hook_sec)
         media_list = []
         total_d = 0.0
         pool = med_files[:]
@@ -596,11 +609,13 @@ async def step_render(video_path: Path):
 
         def _do_render(clip=clip, out=out, work=work,
                        attention=attention, media_list=media_list,
-                       settings=settings, with_subtitles=with_subtitles, hook_sec=hook_sec):
+                       settings=settings, with_subtitles=with_subtitles,
+                       hook_sec=hook_sec, hook_pause=hook_pause):
             render_clip(
                 video_path, clip, STATE.transcript, out, work, settings,
                 attention=attention, media=media_list,
                 with_subtitles=with_subtitles, hook_sec=hook_sec,
+                hook_pause=hook_pause,
             )
 
         try:
@@ -774,7 +789,7 @@ async def get_settings():
 @app.post("/api/settings")
 async def save_settings(payload: dict):
     allowed = {
-        "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC",
+        "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC", "HOOK_PAUSE",
         "SUBS_FONT", "SUBS_FONT_SIZE", "SUBS_MARGIN_V",
         "SUBS_MAX_WORDS_PER_LINE", "WITH_SUBTITLES", "SKIP_ADS",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",

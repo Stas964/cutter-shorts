@@ -148,6 +148,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <input type="number" id="VOICE_SPEED" step="0.05" min="0.5" max="2">
         <label>HOOK_SEC</label>
         <input type="number" id="HOOK_SEC" step="0.5" min="0" max="30">
+        <label>HOOK_PAUSE</label>
+        <input type="number" id="HOOK_PAUSE" step="0.05" min="0" max="5">
       </div>
     </div>
 
@@ -249,7 +251,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 <script>
 const $ = (id) => document.getElementById(id);
 const envKeys = [
-  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","WITH_SUBTITLES","SUBS_FONT",
+  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE","WITH_SUBTITLES","SUBS_FONT",
   "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE",
   "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
   "PARAKEET_USE_VAD","PARAKEET_VAD",

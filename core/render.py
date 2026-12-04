@@ -68,7 +68,8 @@ def _atempo_filter(speed: float) -> str:
 
 def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
                            ass: Path | None, out: Path, settings: Settings, work: Path,
-                           hook_sec: float = 2.5, hook_time: float | None = None, hook_dur: float = 0.0) -> Path:
+                           hook_sec: float = 2.5, hook_time: float | None = None,
+                           hook_dur: float = 0.0, hook_pause: float = 0.0) -> Path:
     W, H, F = settings.width, settings.height, settings.fps
     speed = settings.voice_speed
     if not media_list: raise ValueError("media_list пуст")
@@ -90,24 +91,49 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
     parts.append(f"[hook][{media_label}]concat=n=2:v=1:a=0[bgcat]")
     bg_label = "bgcat"
 
-    # 2. Аудио (хук + основная история)
+    # 2. Аудио (хук + настраиваемая пауза + основная история)
     audio_label = "[audio_out]"
-    
+    hook_pause = max(0.0, float(hook_pause or 0.0))
+    atempo = _atempo_filter(speed)
+    loudnorm = f"loudnorm=I={settings.loudness_lufs}:TP=-1.5:LRA=11"
+    af_chain = f"{atempo},{loudnorm}" if atempo else loudnorm
+    # Приводим все три потока к одному формату, иначе concat может упасть
+    # на mono/44.1 kHz исходнике.
+    afmt = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+
     if hook_time is not None and hook_time >= 0:
         real_hook_dur = hook_dur if hook_dur > 0 else 2.5
         clip_dur = ffmpeg.duration(clip)
-        
+        # Пауза задаётся в секундах ФИНАЛЬНОГО видео. atempo применяется ко
+        # всему собранному аудио, поэтому в исходном времени её надо растянуть
+        # на speed — тогда после ускорения получится ровно hook_pause.
+        pause_src = hook_pause * (speed if speed and speed > 0 else 1.0)
+
         # Собираем только аудио (без видеопотока story_v)
-        parts.append(f"[0:a]atrim=start={hook_time:.3f}:duration={real_hook_dur:.3f},asetpts=PTS-STARTPTS[story_hook_a]")
-        parts.append(f"[0:a]atrim=start=0:duration={clip_dur:.3f},asetpts=PTS-STARTPTS[story_main_a]")
-        parts.append(f"[story_hook_a][story_main_a]concat=n=2:v=0:a=1[story_a_raw]")
-        
-        atempo = _atempo_filter(speed)
-        af_chain = f"{atempo},loudnorm=I={settings.loudness_lufs}:TP=-1.5:LRA=11" if atempo else f"loudnorm=I={settings.loudness_lufs}:TP=-1.5:LRA=11"
+        parts.append(
+            f"[0:a]atrim=start={hook_time:.3f}:duration={real_hook_dur:.3f},"
+            f"asetpts=PTS-STARTPTS,{afmt}[story_hook_a]"
+        )
+        if pause_src > 0:
+            parts.append(
+                f"anullsrc=r=48000:cl=stereo,atrim=duration={pause_src:.3f},"
+                f"asetpts=PTS-STARTPTS,{afmt}[hook_pause]"
+            )
+        parts.append(
+            f"[0:a]atrim=start=0:duration={clip_dur:.3f},"
+            f"asetpts=PTS-STARTPTS,{afmt}[story_main_a]"
+        )
+        if pause_src > 0:
+            parts.append(
+                "[story_hook_a][hook_pause][story_main_a]"
+                "concat=n=3:v=0:a=1[story_a_raw]"
+            )
+        else:
+            parts.append(
+                "[story_hook_a][story_main_a]concat=n=2:v=0:a=1[story_a_raw]"
+            )
         parts.append(f"[story_a_raw]{af_chain}[audio_out]")
     else:
-        atempo = _atempo_filter(speed)
-        af_chain = f"{atempo},loudnorm=I={settings.loudness_lufs}:TP=-1.5:LRA=11" if atempo else f"loudnorm=I={settings.loudness_lufs}:TP=-1.5:LRA=11"
         parts.append(f"[0:a]{af_chain}[audio_out]")
 
     # 3. Субтитры на фоне
@@ -255,7 +281,8 @@ def _resolve_hook(clip: dict, start: float, end: float) -> tuple[float | None, f
 
 def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path,
                 settings: Settings, *, attention: Path | None = None, media: list[Path] | None = None,
-                with_subtitles: bool = True, hook_sec: float = 2.5) -> Path:
+                with_subtitles: bool = True, hook_sec: float = 2.5,
+                hook_pause: float = 0.0) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     start = float(clip["start"]); end = float(clip["end"])
     raw = work / "raw.mp4"
@@ -264,10 +291,12 @@ def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path
 
     hook_time, hook_dur = _resolve_hook(clip, start, end)
     speed = settings.voice_speed if settings.voice_speed > 0 else 1.0
+    hook_pause = max(0.0, float(hook_pause or 0.0))
 
     ass = None
     if with_subtitles:
-        actual_offset = (hook_dur / speed) if hook_time is not None else 0.0
+        # Основная история начинается после хука и паузы (в финальном времени).
+        actual_offset = (hook_dur / speed) + hook_pause if hook_time is not None else 0.0
         ass = ass_for_clip(transcript, start, end, work / "subs.ass",
                            max_words_per_line=settings.subs_max_words_per_line,
                            font_size=settings.subs_font_size, margin_v=settings.subs_margin_v,
@@ -276,4 +305,5 @@ def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path
                            hook_start=hook_time, hook_dur=hook_dur)
     
     return make_vertical_and_subs(raw, attention, media, ass, out, settings, work,
-                                  hook_sec=hook_sec, hook_time=hook_time, hook_dur=hook_dur)
+                                  hook_sec=hook_sec, hook_time=hook_time, hook_dur=hook_dur,
+                                  hook_pause=hook_pause)
