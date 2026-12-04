@@ -24,7 +24,7 @@ MIN_CLIP_SEC = 60.0       # Ниже этого эпизод считается 
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
-CLIP_SPLIT_VERSION = 3    # v3: хук предпочитает предложение-вопрос (инвалидация кэша)
+CLIP_SPLIT_VERSION = 4    # v4: общее описание хука-вопроса + настраиваемая пауза
 # ===================
 
 _SYSTEM_PROMPT = """\
@@ -39,7 +39,7 @@ RULES:
 "end_seg": <int: transcript [i] number where the episode ends>, \
 "text_start": "<exact quote from the START of the chapter>", \
 "text_end": "<exact quote from the END of the chapter (cliffhanger)>", \
-"hook_phrase": "<3-8 consecutive words from the CLIMAX: prefer a short question sentence, e.g. 'Тупой ли я? возможно!'>", \
+"hook_phrase": "<3-8 words: the strongest short question from the CLIMAX, copied verbatim from the transcript>", \
 "hook_seg": <integer: the [i] segment number where hook_phrase is located>, \
 "description": "<1-2 sentences>", "tags": "<comma-separated>", "skip": <bool>}}]}}
 
@@ -65,15 +65,22 @@ RULES:
    transcript. If a word form differs, keep it as close to the transcript as possible.
 
 6. COLD OPEN: For `text_start`, pick the actual beginning of the chapter.
-   For `hook_phrase`, PREFER a short, complete question sentence (3-8 words)
-   from the middle/climax, copied verbatim from the transcript. It must contain
-   a clear question and, if possible, end with a question mark — examples:
-   «Тупой ли я? возможно!», «Почему именно я?», «Неужели это правда?».
-   A question is the strongest cold open, so choose it over a plain statement.
-   Only if the chapter has no natural question, fall back to a short, shocking
-   2-5 word fragment from the climax. `hook_seg` MUST be an existing [i]
-   segment number from the transcript, inside this chapter, where that phrase
-   is spoken.
+   For `hook_phrase`, find the strongest spoken line in the middle/climax and
+   PREFER a short, self-contained question (3-8 words). A good hook question:
+   - already exists in the transcript and is copied verbatim from ONE segment
+     (never stitch words across segments and never invent a question);
+   - reads as a real or rhetorical question: it has a question word in the
+     transcript's language (for Russian: кто, что, почему, зачем, как, когда,
+     где, куда, откуда, чей, какой, сколько, неужели, разве, ли) or the
+     transcript marks it with "?";
+   - is a complete thought that creates curiosity or shock without context;
+   - is not a fragment or a filler phrase (e.g. "а что если", "как же так").
+   If the chapter has several questions, choose the most emotional or revealing
+   one near the climax. A question is preferred over a statement, even a
+   shocking one. Only if the chapter has no natural question, fall back to a
+   short, shocking 2-5 word statement from the climax.
+   `hook_seg` MUST be an existing [i] segment number from the transcript,
+   inside this chapter, where that phrase is spoken.
 
 7. Every quote must be unique.
 """
