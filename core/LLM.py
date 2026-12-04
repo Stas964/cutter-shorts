@@ -24,7 +24,7 @@ MIN_CLIP_SEC = 60.0       # Ниже этого эпизод считается 
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
-CLIP_SPLIT_VERSION = 2    # Версия логики нарезки (для инвалидации кэша)
+CLIP_SPLIT_VERSION = 3    # v3: хук предпочитает предложение-вопрос (инвалидация кэша)
 # ===================
 
 _SYSTEM_PROMPT = """\
@@ -39,7 +39,7 @@ RULES:
 "end_seg": <int: transcript [i] number where the episode ends>, \
 "text_start": "<exact quote from the START of the chapter>", \
 "text_end": "<exact quote from the END of the chapter (cliffhanger)>", \
-"hook_phrase": "<2-5 consecutive words from the CLIMAX of the chapter>", \
+"hook_phrase": "<3-8 consecutive words from the CLIMAX: prefer a short question sentence, e.g. 'Тупой ли я? возможно!'>", \
 "hook_seg": <integer: the [i] segment number where hook_phrase is located>, \
 "description": "<1-2 sentences>", "tags": "<comma-separated>", "skip": <bool>}}]}}
 
@@ -65,9 +65,15 @@ RULES:
    transcript. If a word form differs, keep it as close to the transcript as possible.
 
 6. COLD OPEN: For `text_start`, pick the actual beginning of the chapter.
-   For `hook_phrase`, pick a short, shocking 2-5 word fragment from the
-   middle/climax. `hook_seg` MUST be an existing [i] segment number from the
-   transcript, inside this chapter, where that fragment is spoken.
+   For `hook_phrase`, PREFER a short, complete question sentence (3-8 words)
+   from the middle/climax, copied verbatim from the transcript. It must contain
+   a clear question and, if possible, end with a question mark — examples:
+   «Тупой ли я? возможно!», «Почему именно я?», «Неужели это правда?».
+   A question is the strongest cold open, so choose it over a plain statement.
+   Only if the chapter has no natural question, fall back to a short, shocking
+   2-5 word fragment from the climax. `hook_seg` MUST be an existing [i]
+   segment number from the transcript, inside this chapter, where that phrase
+   is spoken.
 
 7. Every quote must be unique.
 """
@@ -487,7 +493,7 @@ def _split_long_clips(clips: list, segments: list, flat_text: str,
 
 
 def _hook_from_segment(seg: dict, q_hook: str, window: int) -> tuple[float, float, str] | None:
-    """Детерминированный фолбэк: берёт 2-5 слов из сегмента-кульминации.
+    """Детерминированный фолбэк: берёт 2-8 слов из сегмента-кульминации.
 
     Модель может перефразировать цитату и/или указать только `hook_seg`.
     Тогда мы ищем в этом сегменте окно, максимально пересекающееся по словам
@@ -501,7 +507,7 @@ def _hook_from_segment(seg: dict, q_hook: str, window: int) -> tuple[float, floa
     tokens = [_normalize(w.get("text") or "") for w in words]
     q_norm = _normalize(q_hook)
     q_words = q_norm.split()
-    n = max(2, min(5, window or len(q_words) or 3))
+    n = max(2, min(8, window or len(q_words) or 3))
     n = min(n, len(words))
 
     best_score = -1.0
