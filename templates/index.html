@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cutter Shorts</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+       background: #0f0f12; color: #e5e5e5; display: flex; height: 100vh; overflow: hidden; }
+.sidebar { width: 220px; background: #18181c; border-right: 1px solid #2a2a30;
+           display: flex; flex-direction: column; }
+.sidebar h1 { padding: 20px; font-size: 16px; font-weight: 700;
+              color: #fff; border-bottom: 1px solid #2a2a30; letter-spacing: 0.5px; }
+.tab { padding: 14px 20px; cursor: pointer; color: #aaa;
+       border-left: 3px solid transparent; transition: 0.15s; font-size: 13px; }
+.tab:hover { background: #1f1f24; color: #fff; }
+.tab.active { background: #232329; color: #fff; border-left-color: #ff8800; }
+.sidebar .footer { margin-top: auto; padding: 14px 20px; font-size: 11px; color: #555;
+                   border-top: 1px solid #2a2a30; }
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.header { padding: 16px 24px; border-bottom: 1px solid #2a2a30;
+          background: #141418; display: flex; align-items: center; gap: 10px; }
+.header h2 { font-size: 15px; font-weight: 600; flex: 1; letter-spacing: 0.5px; }
+.panel { flex: 1; overflow-y: auto; padding: 24px; }
+.panel.hidden { display: none; }
+.section { background: #18181c; border: 1px solid #2a2a30; border-radius: 8px;
+           padding: 20px; margin-bottom: 16px; }
+.section h3 { font-size: 11px; font-weight: 600; color: #888; text-transform: uppercase;
+              letter-spacing: 1px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: 200px 1fr; gap: 10px 16px; align-items: center; }
+.grid label { font-size: 12px; color: #bbb; letter-spacing: 0.3px; }
+.grid input, .grid select { background: #0f0f12; border: 1px solid #2a2a30; color: #e5e5e5;
+                            padding: 7px 10px; border-radius: 6px; font-size: 12px;
+                            font-family: inherit; }
+.grid input:focus, .grid select:focus { outline: none; border-color: #ff8800; }
+.btn { background: #23232a; color: #ddd;
+       border: 1px solid #ff8800;
+       padding: 8px 16px; border-radius: 6px; font-size: 12px; cursor: pointer;
+       font-weight: 500; letter-spacing: 0.3px; font-family: inherit;
+       text-decoration: none; display: inline-block; transition: 0.15s; }
+.btn:hover { background: #2e2e36; color: #fff; }
+.btn.primary { background: #23232a; color: #fff; }
+.btn.primary:hover { background: #2e2e36; }
+.btn.danger { background: #23232a; color: #ddd; }
+.btn.danger:hover { background: #3a1a1a; }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.drop { border: 2px dashed #2a2a30; border-radius: 8px; padding: 40px;
+        text-align: center; color: #888; cursor: pointer; transition: 0.15s; font-size: 13px; }
+.drop:hover, .drop.drag { border-color: #ff8800; color: #ff8800; background: #1a1a20; }
+.log { background: #000; border-radius: 6px; padding: 14px; font-family: Menlo, monospace;
+       font-size: 11px; line-height: 1.55; height: 320px; overflow-y: auto;
+       color: #9a9; white-space: pre-wrap; word-break: break-all;
+       border: 1px solid #2a2a30; }
+.log .err { color: #f66; }
+.log .ok { color: #6f6; }
+.log .info { color: #88f; }
+.clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.clip-card { background: #18181c; border: 1px solid #2a2a30; border-radius: 8px; padding: 12px; }
+.clip-card video { width: 100%; border-radius: 6px; background: #000; aspect-ratio: 9/16; }
+.clip-card .name { font-size: 11px; margin-top: 8px; color: #ccc; word-break: break-all; }
+.clip-card .size { font-size: 10px; color: #666; }
+.clip-card .actions { margin-top: 8px; display: flex; gap: 6px; }
+.clip-card .actions .btn { padding: 5px 10px; font-size: 10px; flex: 1; text-align: center; }
+.progress { height: 4px; background: #2a2a30; border-radius: 2px; overflow: hidden; margin-top: 12px; }
+.progress-bar { height: 100%; background: #ff8800; transition: width 0.3s; width: 0%; }
+.sub-preview { background: #000; border-radius: 8px; padding: 30px 20px;
+               margin-top: 14px; position: relative; overflow: hidden;
+               min-height: 220px; display: flex; align-items: center; justify-content: center; }
+.sub-preview .frame {
+  width: 160px; aspect-ratio: 9/16; border-radius: 6px;
+  background: linear-gradient(180deg, #1a1a24 0%, #0a0a10 100%);
+  position: relative; overflow: hidden;
+}
+.sub-preview .frame .cap {
+  position: absolute; left: 0; right: 0; text-align: center;
+  transform: translateY(-50%);
+  line-height: 1.1;
+  padding: 0 6px;
+  font-weight: bold;
+  text-shadow: 0 0 4px #000, 0 0 4px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sub-preview .frame .cap .hl { color: #ffff00; }
+.project-card { background: #18181c; border: 1px solid #2a2a30; border-radius: 8px;
+                padding: 18px; margin-bottom: 14px; }
+.project-header .title { font-size: 16px; font-weight: 700; margin-bottom: 6px; color: #fff; }
+.project-header .meta { font-size: 11px; color: #888; margin-bottom: 10px; }
+.project-header .tags { margin-bottom: 8px; }
+.project-header .description { color: #bbb; font-size: 12px; margin-bottom: 12px;
+                               padding: 8px 12px; background: #141418; border-radius: 6px;
+                               border-left: 2px solid #ff8800; }
+.tag { display: inline-block; background: #2a2a30; color: #ff8800; padding: 2px 8px;
+       border-radius: 4px; font-size: 10px; margin-right: 4px; margin-bottom: 4px; }
+.tag.small { font-size: 9px; padding: 1px 6px; }
+.clip-row { display: flex; gap: 12px; padding: 12px; border-top: 1px solid #2a2a30;
+            align-items: flex-start; }
+.clip-row video { width: 130px; border-radius: 6px; background: #000; flex-shrink: 0; }
+.clip-info { flex: 1; }
+.clip-info .clip-title { font-weight: 600; margin-bottom: 4px; font-size: 13px; }
+.clip-info .clip-reason { color: #888; font-size: 11px; margin-bottom: 6px; }
+.clip-info .clip-desc { color: #aaa; font-size: 12px; margin-top: 6px;
+                        padding: 6px 10px; background: #141418; border-radius: 4px; }
+.clip-actions { display: flex; gap: 6px; margin-top: 8px; }
+.clip-actions .btn { padding: 4px 10px; font-size: 10px; }
+.hint { margin-top: 10px; font-size: 11px; color: #888; line-height: 1.5; }
+.hint.warn { color: #ffaa55; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h1>CUTTER SHORTS</h1>
+  <div class="tab active" data-tab="edit">Editing</div>
+  <div class="tab" data-tab="library">Library</div>
+  <div class="footer">localhost:8000</div>
+</div>
+
+<div class="main">
+  <div class="header">
+    <h2 id="title">Editing</h2>
+    <button class="btn primary" id="btnRun">Run</button>
+    <button class="btn danger" id="btnStop" disabled>Stop</button>
+  </div>
+
+  <div class="panel" id="panel-edit">
+
+    <div class="section">
+      <h3>Video and Project</h3>
+      <div class="drop" id="drop">
+        Drop video here or click to select
+        <input type="file" id="fileInput" accept="video/*" style="display:none">
+      </div>
+      <div id="uploadStatus" style="margin-top:10px;font-size:12px;color:#888"></div>
+      <div class="grid" style="margin-top:14px">
+        <label>VIDEO_PATH</label>
+        <select id="VIDEO_PATH"></select>
+        <label>Project name</label>
+        <input type="text" id="PROJECT_NAME" placeholder="empty: use video file name">
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Speed and Hook</h3>
+      <div class="grid">
+        <label>VOICE_SPEED</label>
+        <input type="number" id="VOICE_SPEED" step="0.05" min="0.5" max="2">
+        <label>HOOK_SEC</label>
+        <input type="number" id="HOOK_SEC" step="0.5" min="0" max="30">
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Subtitles</h3>
+      <div class="grid">
+        <label>WITH_SUBTITLES</label>
+        <select id="WITH_SUBTITLES"><option value="true">Yes</option><option value="false">No</option></select>
+        <label>SUBS_FONT</label>
+        <select id="SUBS_FONT">
+          <option>Arial</option><option>Arial Black</option><option>Impact</option><option>Montserrat Black</option>
+        </select>
+        <label>SUBS_FONT_SIZE</label>
+        <input type="number" id="SUBS_FONT_SIZE" min="20" max="200">
+        <label>SUBS_MARGIN_V</label>
+        <input type="number" id="SUBS_MARGIN_V" min="0" max="1500">
+        <label>SUBS_MAX_WORDS_PER_LINE</label>
+        <input type="number" id="SUBS_MAX_WORDS_PER_LINE" min="1" max="10">
+      </div>
+      <div class="sub-preview">
+        <div class="frame" id="subFrame">
+          <div class="cap" id="subCap">
+            <span>sample</span> <span class="hl">highlighted</span> <span>word</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>STT (Parakeet TDT 0.6B v3)</h3>
+      <div class="grid">
+        <label>PARAKEET_MODEL</label>
+        <select id="PARAKEET_MODEL"></select>
+        <label>PARAKEET_QUANTIZATION</label>
+        <select id="PARAKEET_QUANTIZATION">
+          <option value="int8">int8 (recommended)</option>
+          <option value="">full precision</option>
+        </select>
+        <label>PARAKEET_MODEL_DIR</label>
+        <input type="text" id="PARAKEET_MODEL_DIR" placeholder="models/parakeet-tdt-0.6b-v3">
+        <label>PARAKEET_USE_VAD</label>
+        <select id="PARAKEET_USE_VAD">
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+        <label>PARAKEET_VAD</label>
+        <select id="PARAKEET_VAD">
+          <option value="silero">silero</option>
+          <option value="onnx-community/pyannote-segmentation-3.0">pyannote</option>
+        </select>
+      </div>
+      <div class="hint" id="parakeetStatus"></div>
+    </div>
+
+    <div class="section">
+      <h3>Render</h3>
+      <div class="grid">
+        <label>VIDEO_ENCODER</label>
+        <select id="VIDEO_ENCODER">
+          <option>h264_amf</option><option>h264_nvenc</option><option>libx264</option><option>auto</option>
+        </select>
+        <label>CRF</label>
+        <input type="number" id="CRF" min="10" max="35">
+        <label>PRESET</label>
+        <select id="PRESET">
+          <option>ultrafast</option><option>veryfast</option><option>fast</option>
+          <option>medium</option><option>slow</option>
+        </select>
+        <label>SKIP_ADS</label>
+        <select id="SKIP_ADS"><option value="true">Yes</option><option value="false">No</option></select>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Log</h3>
+      <div class="progress"><div class="progress-bar" id="progress"></div></div>
+      <div class="log" id="log">Ready.</div>
+    </div>
+
+    <div class="section">
+      <h3>Clips <span id="projectLabel" style="color:#ff8800;font-size:11px"></span></h3>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button class="btn" id="btnRefreshClips">Refresh</button>
+        <button class="btn" id="btnClearClips">Clear project</button>
+      </div>
+      <div class="clips" id="clips"></div>
+    </div>
+
+  </div>
+
+  <div class="panel hidden" id="panel-library">
+    <div class="section">
+      <h3>Projects</h3>
+      <div id="library"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const envKeys = [
+  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","WITH_SUBTITLES","SUBS_FONT",
+  "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE",
+  "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
+  "PARAKEET_USE_VAD","PARAKEET_VAD",
+  "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS"
+];
+
+let _es = null;
+let _lastLogLen = 0;
+let _lastProject = "";
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    const tab = t.dataset.tab;
+    $("title").textContent = tab === "edit" ? "Editing" : "Library";
+    $("panel-edit").classList.toggle("hidden", tab !== "edit");
+    $("panel-library").classList.toggle("hidden", tab !== "library");
+    if (tab === "library") loadLibrary();
+  };
+});
+
+/* ---------- subtitle preview ---------- */
+function updateSubPreview() {
+  const font = $("SUBS_FONT").value || "Arial";
+  const size = parseInt($("SUBS_FONT_SIZE").value) || 64;
+  const margin = parseInt($("SUBS_MARGIN_V").value) || 200;
+  const enabled = $("WITH_SUBTITLES").value === "true";
+
+  const frame = $("subFrame");
+  const cap = $("subCap");
+  if (!enabled) { cap.style.display = "none"; return; }
+  cap.style.display = "block";
+
+  const frameH = frame.clientHeight || 284;
+  const scaledSize = Math.max(6, size * frameH / 1920);
+  const scaledMargin = margin * frameH / 1920;
+  const y = frameH - scaledMargin - scaledSize * 0.6;
+
+  cap.style.fontFamily = font;
+  cap.style.fontSize = scaledSize + "px";
+  cap.style.top = y + "px";
+}
+
+["SUBS_FONT","SUBS_FONT_SIZE","SUBS_MARGIN_V","WITH_SUBTITLES","SUBS_MAX_WORDS_PER_LINE"].forEach(id => {
+  const el = $(id);
+  if (el) {
+    el.addEventListener("input", updateSubPreview);
+    el.addEventListener("change", updateSubPreview);
+  }
+});
+window.addEventListener("resize", updateSubPreview);
+
+/* ---------- settings ---------- */
+async function loadSettings() {
+  const r = await fetch("/api/settings");
+  const d = await r.json();
+  const env = d.env || {};
+
+  const vsel = $("VIDEO_PATH");
+  vsel.innerHTML = "";
+  (d.video_files || []).forEach(f => {
+    const o = document.createElement("option");
+    o.value = f; o.textContent = f; vsel.appendChild(o);
+  });
+
+  const psel = $("PARAKEET_MODEL");
+  psel.innerHTML = "";
+  (d.parakeet_models || []).forEach(m => {
+    const o = document.createElement("option");
+    o.value = m.value; o.textContent = m.label || m.value; psel.appendChild(o);
+  });
+
+  const pstatus = $("parakeetStatus");
+  if (d.parakeet_installed) {
+    pstatus.className = "hint";
+    pstatus.textContent = "Parakeet uses onnx-asr. First run downloads the model "
+      + "to PARAKEET_MODEL_DIR (int8 ~0.6 GB).";
+  } else {
+    pstatus.className = "hint warn";
+    pstatus.textContent = "onnx-asr is not installed. Run: pip install \"onnx-asr[cpu,hub]\"";
+  }
+
+  envKeys.forEach(k => {
+    const el = $(k);
+    if (!el) return;
+    const val = env[k] ?? "";
+    if (el.tagName === "SELECT") {
+      if (val && ![...el.options].some(o => o.value === val)) {
+        const o = document.createElement("option");
+        o.value = val; o.textContent = val; el.appendChild(o);
+      }
+      if (val) el.value = val;
+    } else if (val !== "") {
+      el.value = val;
+    }
+  });
+
+  updateSubPreview();
+}
+
+async function saveSettings(silent = false) {
+  const payload = {};
+  envKeys.forEach(k => {
+    const el = $(k);
+    if (el) payload[k] = el.value;
+  });
+  const r = await fetch("/api/settings", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload),
+  });
+  const d = await r.json();
+  if (!silent) logLine(d.ok ? "Settings saved" : "Save failed", d.ok ? "ok" : "err");
+}
+
+/* ---------- upload ---------- */
+const drop = $("drop");
+const fileInput = $("fileInput");
+drop.onclick = () => fileInput.click();
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("drag"); };
+drop.ondragleave = () => drop.classList.remove("drag");
+drop.ondrop = async (e) => {
+  e.preventDefault(); drop.classList.remove("drag");
+  const f = e.dataTransfer.files[0];
+  if (f) await uploadFile(f);
+};
+fileInput.onchange = async () => {
+  if (fileInput.files[0]) await uploadFile(fileInput.files[0]);
+};
+
+async function uploadFile(file) {
+  $("uploadStatus").textContent = `Uploading ${file.name}...`;
+  const fd = new FormData();
+  fd.append("file", file);
+  const r = await fetch("/upload", { method: "POST", body: fd });
+  const d = await r.json();
+  if (d.ok) {
+    $("uploadStatus").innerHTML =
+      `<span style="color:#6f6">OK: ${d.filename} (${(d.size/1024/1024).toFixed(1)} MB)</span>`;
+    await loadSettings();
+    $("VIDEO_PATH").value = d.filename;
+  } else {
+    $("uploadStatus").innerHTML = `<span style="color:#f66">Upload failed</span>`;
+  }
+}
+
+/* ---------- log ---------- */
+function logLine(text, cls) {
+  const log = $("log");
+  const div = document.createElement("div");
+  if (cls) div.className = cls;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function syncLog(lines) {
+  const log = $("log");
+  if (lines.length < _lastLogLen) {
+    log.innerHTML = "";
+    _lastLogLen = 0;
+  }
+  for (let i = _lastLogLen; i < lines.length; i++) {
+    const div = document.createElement("div");
+    const text = String(lines[i]);
+    if (text.includes("ERROR") || text.includes("Traceback") || text.includes("Error")) {
+      div.className = "err";
+    } else if (text.includes("OK") || text.includes("DONE")) {
+      div.className = "ok";
+    } else if (text.includes("Project:") || text.includes("===")) {
+      div.className = "info";
+    }
+    div.textContent = text;
+    log.appendChild(div);
+  }
+  _lastLogLen = lines.length;
+  log.scrollTop = log.scrollHeight;
+}
+
+/* ---------- SSE ---------- */
+function startStream() {
+  if (_es) _es.close();
+  _lastLogLen = 0;
+  $("log").innerHTML = "";
+
+  _es = new EventSource("/api/stream");
+  _es.onmessage = (ev) => {
+    let s;
+    try { s = JSON.parse(ev.data); } catch { return; }
+
+    if (Array.isArray(s.log)) syncLog(s.log);
+
+    if (s.total_clips > 0) {
+      const pct = Math.round((s.current_clip / s.total_clips) * 100);
+      $("progress").style.width = pct + "%";
+    } else if (s.stage === "done") {
+      $("progress").style.width = "100%";
+    } else if (s.stage === "stt" || s.stage === "llm") {
+      $("progress").style.width = "5%";
+    }
+
+    if (s.project && s.project !== _lastProject) {
+      _lastProject = s.project;
+      $("projectLabel").textContent = `- ${s.project}`;
+    }
+
+    $("btnRun").disabled = s.running;
+    $("btnStop").disabled = !s.running;
+
+    if (!s.running && (s.stage === "done" || s.stage === "error" || s.stage === "cancelled")) {
+      loadClips(s.project);
+    }
+  };
+  _es.onerror = () => {};
+}
+
+/* ---------- run / stop ---------- */
+$("btnRun").onclick = async () => {
+  await saveSettings(true);
+  const project = $("PROJECT_NAME").value.trim();
+  $("log").innerHTML = "";
+  _lastLogLen = 0;
+  $("progress").style.width = "0%";
+  $("btnRun").disabled = true;
+  $("btnStop").disabled = false;
+
+  const r = await fetch("/api/run", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ project }),
+  });
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    logLine("ERROR: " + (e.detail || r.statusText), "err");
+    $("btnRun").disabled = false;
+    $("btnStop").disabled = true;
+    return;
+  }
+  startStream();
+};
+
+$("btnStop").onclick = async () => {
+  await fetch("/api/stop", { method: "POST" });
+};
+
+/* ---------- clips (editing tab) ---------- */
+async function loadClips(project) {
+  let url = "/api/clips";
+  if (project) url += `?project=${encodeURIComponent(project)}`;
+  const r = await fetch(url);
+  const items = await r.json();
+  const box = $("clips");
+  box.innerHTML = "";
+  if (!items.length) {
+    box.innerHTML = '<div style="color:#666;font-size:12px">No clips yet</div>';
+    return;
+  }
+  items.forEach(c => {
+    const el = document.createElement("div");
+    el.className = "clip-card";
+    el.innerHTML = `
+      <video src="${c.url}" controls preload="metadata"></video>
+      <div class="name">${c.project}/${c.name}</div>
+      <div class="size">${(c.size/1024/1024).toFixed(1)} MB</div>
+      <div class="actions">
+        <a class="btn" href="${c.url}" download>Download</a>
+      </div>
+    `;
+    box.appendChild(el);
+  });
+}
+
+$("btnRefreshClips").onclick = () => loadClips(_lastProject || undefined);
+
+$("btnClearClips").onclick = async () => {
+  if (!confirm("Delete clips of current project?")) return;
+  if (!_lastProject) { logLine("No active project", "err"); return; }
+  await fetch(`/api/clips?project=${encodeURIComponent(_lastProject)}`, { method: "DELETE" });
+  loadClips(_lastProject);
+};
+
+/* ---------- library ---------- */
+function tagsHtml(tagsStr, small) {
+  const cls = small ? "tag small" : "tag";
+  return String(tagsStr || "")
+    .split(",")
+    .map(t => t.trim())
+    .filter(Boolean)
+    .map(t => `<span class="${cls}">${escapeHtml(t)}</span>`)
+    .join("");
+}
+
+async function loadLibrary() {
+  const r = await fetch("/api/projects");
+  const items = await r.json();
+  const box = $("library");
+  box.innerHTML = "";
+  if (!items.length) {
+    box.innerHTML = '<div style="color:#666;font-size:12px">No projects yet</div>';
+    return;
+  }
+  items.forEach(it => {
+    const el = document.createElement("div");
+    el.className = "project-card";
+
+    const projTags = tagsHtml(it.tags, false);
+    const clips = it.clips || [];
+    const rendered = clips.filter(c => c.status === "rendered" && c.file);
+
+    const clipsHtml = rendered.map(c => {
+      const filename = String(c.file || "").split(/[\\/]/).pop();
+      const url = `/output/${encodeURIComponent(it.slug)}/${encodeURIComponent(filename)}`;
+      const part = c.part || `Clip ${c.index}`;
+      const clipTags = tagsHtml(c.tags, true);
+      const clipDesc = c.description ? `<div class="clip-desc">${escapeHtml(c.description)}</div>` : "";
+      return `
+        <div class="clip-row">
+          <video src="${url}" controls preload="metadata"></video>
+          <div class="clip-info">
+            <div class="clip-title">${escapeHtml(part)}</div>
+            <div>${clipTags}</div>
+            ${clipDesc}
+            <div class="clip-actions">
+              <a class="btn" href="${url}" download>Download</a>
+              <button class="btn" onclick="editClip('${it.slug}', ${c.index})">Edit info</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    el.innerHTML = `
+      <div class="project-header">
+        <div class="title">${escapeHtml(it.title || it.slug)}</div>
+        <div class="meta">${escapeHtml(it.video || '')} - ${rendered.length} clips - ${(it.total_bytes/1024/1024).toFixed(1)} MB - ${new Date((it.created||0)*1000).toLocaleString()}</div>
+        <div class="tags">${projTags}</div>
+        ${it.description ? `<div class="description">${escapeHtml(it.description)}</div>` : ""}
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button class="btn" onclick="editProject('${it.slug}')">Edit info</button>
+          <button class="btn danger" onclick="delProject('${it.slug}')">Delete project</button>
+        </div>
+      </div>
+      <div>${clipsHtml}</div>
+    `;
+    box.appendChild(el);
+  });
+}
+
+function escapeHtml(s) {
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/[&<>"']/g, m => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[m]));
+}
+
+window.delProject = async (slug) => {
+  if (!confirm(`Delete project "${slug}"? All clips will be removed.`)) return;
+  await fetch(`/api/projects/${slug}`, { method: "DELETE" });
+  loadLibrary();
+};
+
+window.editProject = async (slug) => {
+  const r = await fetch(`/api/projects/${slug}`);
+  const d = await r.json();
+  const title = prompt("Project title:", d.title || "");
+  if (title === null) return;
+  const tags = prompt("Tags (comma-separated):", d.tags || "");
+  if (tags === null) return;
+  const description = prompt("Description:", d.description || "");
+  if (description === null) return;
+
+  await fetch(`/api/projects/${slug}`, {
+    method: "PATCH",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ title, tags, description }),
+  });
+  loadLibrary();
+};
+
+window.editClip = async (slug, index) => {
+  const r = await fetch(`/api/projects/${slug}`);
+  const d = await r.json();
+  const clip = (d.clips || []).find(c => c.index === index);
+  if (!clip) return;
+
+  const part = prompt("Part label (e.g. Начало, Поворот, Финал):", clip.part || "");
+  if (part === null) return;
+  const description = prompt("Description:", clip.description || "");
+  if (description === null) return;
+  const tags = prompt("Tags (comma-separated):", clip.tags || "");
+  if (tags === null) return;
+
+  await fetch(`/api/projects/${slug}/clips/${index}`, {
+    method: "PATCH",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ part, description, tags }),
+  });
+  loadLibrary();
+};
+
+/* ---------- init ---------- */
+loadSettings();
+loadClips();
+
+(async () => {
+  const r = await fetch("/api/state");
+  const s = await r.json();
+  if (s.running) {
+    _lastProject = s.project || "";
+    startStream();
+  } else if (s.project) {
+    _lastProject = s.project;
+    $("projectLabel").textContent = `- ${s.project}`;
+    loadClips(s.project);
+  }
+})();
+</script>
+</body>
+</html>

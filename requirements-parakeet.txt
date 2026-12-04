@@ -1,0 +1,2 @@
+# STT engine dependency (Parakeet TDT 0.6B v3 via onnx-asr).
+onnx-asr[cpu,hub]

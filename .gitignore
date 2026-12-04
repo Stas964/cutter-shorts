@@ -1,0 +1,37 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# --- Крупные данные / артефакты ---
+models/
+output/
+uploads/
+backgrounds/
+vosk-model-*/
+_backup_*/
+
+# --- Медиа ---
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.jpg
+*.jpeg
+*.png
+*.webp
+
+# --- Прочее ---
+*.log
+.DS_Store
+Thumbs.db
