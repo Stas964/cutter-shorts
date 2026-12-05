@@ -25,7 +25,7 @@ from starlette.requests import Request
 from core.config import Settings
 from core import STT as stt_mod
 from core import LLM as llm_mod
-from core.render import render_clip
+from core.render import render_clip, MUSIC_EXT
 
 
 ROOT = Path(__file__).parent
@@ -312,6 +312,11 @@ def build_settings() -> Settings:
         hook_subs_outline=_i("HOOK_SUBS_OUTLINE", 6),
         hook_subs_shadow=_i("HOOK_SUBS_SHADOW", 3),
         hook_subs_alignment=_i("HOOK_SUBS_ALIGNMENT", 5),
+        music_volume=_f("MUSIC_VOLUME", 0.0),
+        music_ducking=env.get("MUSIC_DUCKING", "true").strip().lower()
+        in {"1", "true", "yes", "on"},
+        music_dir=env.get("MUSIC_DIR", "music").strip(),
+        music_file=env.get("MUSIC_FILE", "").strip(),
     )
 
 
@@ -510,6 +515,37 @@ async def step_llm():
     )
 
 
+def _pick_music(settings: Settings, rng: random.Random) -> Path | None:
+    """Один трек на всё видео: MUSIC_FILE или случайный из MUSIC_DIR."""
+    if settings.music_volume <= 0:
+        return None
+
+    if settings.music_file:
+        p = Path(settings.music_file)
+        if not p.is_absolute():
+            p = ROOT / p
+        if p.is_file():
+            return p
+        STATE.log_line(f"Music: file not found: {p}")
+        return None
+
+    music_dir = Path(settings.music_dir or "music")
+    if not music_dir.is_absolute():
+        music_dir = ROOT / music_dir
+    if not music_dir.is_dir():
+        STATE.log_line(f"Music: dir not found: {music_dir} (MUSIC_VOLUME=0 to disable)")
+        return None
+
+    tracks = sorted(
+        p for p in music_dir.rglob("*")
+        if p.is_file() and p.suffix.lower() in MUSIC_EXT
+    )
+    if not tracks:
+        STATE.log_line(f"Music: no tracks in {music_dir}")
+        return None
+    return rng.choice(tracks)
+
+
 async def step_render(video_path: Path):
     env = read_env()
     STATE.stage = "render"
@@ -551,6 +587,13 @@ async def step_render(video_path: Path):
 
     med_durs = {p: _dur(p) for p in med_files}
     rng = random.Random()
+
+    music_track = _pick_music(settings, rng)
+    if music_track is not None:
+        STATE.log_line(
+            f"Music: {music_track.name} (volume={settings.music_volume:.2f}, "
+            f"ducking={settings.music_ducking})"
+        )
 
     assert STATE.project_dir is not None
     for old in STATE.project_dir.glob("clip_*.mp4"):
@@ -618,12 +661,13 @@ async def step_render(video_path: Path):
         def _do_render(clip=clip, out=out, work=work,
                        attention=attention, media_list=media_list,
                        settings=settings, with_subtitles=with_subtitles,
-                       hook_sec=hook_sec, hook_pause=hook_pause):
+                       hook_sec=hook_sec, hook_pause=hook_pause,
+                       music_track=music_track):
             render_clip(
                 video_path, clip, STATE.transcript, out, work, settings,
                 attention=attention, media=media_list,
                 with_subtitles=with_subtitles, hook_sec=hook_sec,
-                hook_pause=hook_pause,
+                hook_pause=hook_pause, music=music_track,
             )
 
         try:
@@ -803,6 +847,7 @@ async def save_settings(payload: dict):
         "HOOK_SUBS_FONT", "HOOK_SUBS_FONT_SIZE", "HOOK_SUBS_COLOR",
         "HOOK_SUBS_HIGHLIGHT_COLOR", "HOOK_SUBS_OUTLINE",
         "HOOK_SUBS_SHADOW", "HOOK_SUBS_ALIGNMENT",
+        "MUSIC_VOLUME", "MUSIC_DUCKING", "MUSIC_DIR", "MUSIC_FILE",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",
         "PARAKEET_MODEL", "PARAKEET_MODEL_DIR",
         "PARAKEET_QUANTIZATION", "PARAKEET_VAD", "PARAKEET_USE_VAD",

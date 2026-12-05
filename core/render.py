@@ -16,7 +16,7 @@ log = logging.getLogger("cutter_shorts.render")
 
 GRADES = {"none": "", "vivid": "eq=contrast=1.06:saturation=1.20"}
 GRADIENT_PALETTES = [("0x0f2027", "0x2c5364")]
-MUSIC_EXT = {".mp3", ".wav"}
+MUSIC_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 def _grade(settings: Settings) -> str:
     g = GRADES.get(settings.color_grade, "")
@@ -69,7 +69,8 @@ def _atempo_filter(speed: float) -> str:
 def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
                            ass: Path | None, out: Path, settings: Settings, work: Path,
                            hook_sec: float = 2.5, hook_time: float | None = None,
-                           hook_dur: float = 0.0, hook_pause: float = 0.0) -> Path:
+                           hook_dur: float = 0.0, hook_pause: float = 0.0,
+                           music: Path | None = None) -> Path:
     W, H, F = settings.width, settings.height, settings.fps
     speed = settings.voice_speed
     if not media_list: raise ValueError("media_list пуст")
@@ -135,6 +136,52 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
         parts.append(f"[story_a_raw]{af_chain}[audio_out]")
     else:
         parts.append(f"[0:a]{af_chain}[audio_out]")
+
+    # 2b. Фоновая музыка (один трек на всё видео). Микшируем ПОСЛЕ loudnorm
+    # голоса, чтобы музыка не влияла на нормализацию громкости речи.
+    music_vol = max(0.0, min(1.0, float(settings.music_volume or 0.0)))
+    if music is not None and music_vol > 0:
+        eff_speed = speed if speed and speed > 0 else 1.0
+        clip_dur = ffmpeg.duration(clip)
+        has_hook = hook_time is not None and hook_time >= 0
+        real_hook_dur = (hook_dur if hook_dur > 0 else 2.5) if has_hook else 0.0
+        total_dur = (real_hook_dur + clip_dur) / eff_speed
+        if has_hook:
+            total_dur += hook_pause
+        total_dur = max(0.5, total_dur)
+
+        music_idx = 2 + n_media
+        inputs += ["-stream_loop", "-1", "-i", str(Path(music).resolve())]
+
+        fade_in, fade_out = 0.4, 0.6
+        fade_out_st = max(0.0, total_dur - fade_out)
+        parts.append(
+            f"[{music_idx}:a]atrim=duration={total_dur:.3f},asetpts=PTS-STARTPTS,"
+            f"{afmt},volume={music_vol:.3f},"
+            f"afade=t=in:st=0:d={fade_in:.2f},"
+            f"afade=t=out:st={fade_out_st:.3f}:d={fade_out:.2f}[music_raw]"
+        )
+        if settings.music_ducking:
+            # Голос отдаём и в микс, и в sidechain: под речью музыка тише,
+            # в паузах (в т.ч. после хука) снова поднимается.
+            parts.append(f"{audio_label}{afmt},asplit=2[voice_mix][voice_sc]")
+            parts.append(
+                "[music_raw][voice_sc]sidechaincompress="
+                "threshold=0.05:ratio=8:attack=10:release=300[music_duck]"
+            )
+            parts.append(
+                "[voice_mix][music_duck]amix=inputs=2:duration=first:normalize=0,"
+                "alimiter=limit=0.95:level=0[audio_music]"
+            )
+        else:
+            parts.append(f"{audio_label}{afmt}[voice_fmt]")
+            parts.append(
+                "[voice_fmt][music_raw]amix=inputs=2:duration=first:normalize=0,"
+                "alimiter=limit=0.95:level=0[audio_music]"
+            )
+        audio_label = "[audio_music]"
+        log.info("Music: %s vol=%.2f ducking=%s", Path(music).name,
+                 music_vol, settings.music_ducking)
 
     # 3. Субтитры на фоне
     if ass is not None: 
@@ -360,7 +407,7 @@ def _resolve_hook(clip: dict, start: float, end: float) -> tuple[float | None, f
 def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path,
                 settings: Settings, *, attention: Path | None = None, media: list[Path] | None = None,
                 with_subtitles: bool = True, hook_sec: float = 2.5,
-                hook_pause: float = 0.0) -> Path:
+                hook_pause: float = 0.0, music: Path | None = None) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     start = float(clip["start"]); end = float(clip["end"])
     raw = work / "raw.mp4"
@@ -396,4 +443,4 @@ def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path
     
     return make_vertical_and_subs(raw, attention, media, ass, out, settings, work,
                                   hook_sec=hook_sec, hook_time=hook_time, hook_dur=hook_dur,
-                                  hook_pause=hook_pause)
+                                  hook_pause=hook_pause, music=music)

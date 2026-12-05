@@ -258,6 +258,24 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     </div>
 
     <div class="section">
+      <h3>Music</h3>
+      <div class="grid">
+        <label>MUSIC_VOLUME</label>
+        <input type="number" id="MUSIC_VOLUME" step="0.01" min="0" max="1">
+        <label>MUSIC_DUCKING</label>
+        <select id="MUSIC_DUCKING">
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+        <label>MUSIC_DIR</label>
+        <input type="text" id="MUSIC_DIR" placeholder="music">
+        <label>MUSIC_FILE</label>
+        <input type="text" id="MUSIC_FILE" placeholder="empty: random from MUSIC_DIR">
+      </div>
+      <div class="hint">0 = выключено. Один трек на видео, royalty-free инструментал без вокала. Папка music/ в корне проекта.</div>
+    </div>
+
+    <div class="section">
       <h3>Log</h3>
       <div class="progress"><div class="progress-bar" id="progress"></div></div>
       <div class="log" id="log">Ready.</div>
@@ -290,6 +308,7 @@ const envKeys = [
   "HOOK_SUBS_FONT","HOOK_SUBS_FONT_SIZE","HOOK_SUBS_COLOR",
   "HOOK_SUBS_HIGHLIGHT_COLOR","HOOK_SUBS_OUTLINE","HOOK_SUBS_SHADOW",
   "HOOK_SUBS_ALIGNMENT",
+  "MUSIC_VOLUME","MUSIC_DUCKING","MUSIC_DIR","MUSIC_FILE",
   "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
   "PARAKEET_USE_VAD","PARAKEET_VAD",
   "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS"
