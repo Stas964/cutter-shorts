@@ -168,6 +168,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <input type="number" id="SUBS_MARGIN_V" min="0" max="1500">
         <label>SUBS_MAX_WORDS_PER_LINE</label>
         <input type="number" id="SUBS_MAX_WORDS_PER_LINE" min="1" max="10">
+        <label>SUBS_ANIMATION</label>
+        <select id="SUBS_ANIMATION">
+          <option value="pop">pop</option>
+          <option value="fade">fade</option>
+          <option value="none">none</option>
+        </select>
       </div>
       <div class="sub-preview">
         <div class="frame" id="subFrame">
@@ -176,6 +182,34 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="section">
+      <h3>Hook subtitles</h3>
+      <div class="grid">
+        <label>HOOK_SUBS_FONT</label>
+        <select id="HOOK_SUBS_FONT">
+          <option value="">same as SUBS_FONT</option>
+          <option>Arial</option><option>Arial Black</option><option>Impact</option><option>Montserrat Black</option>
+        </select>
+        <label>HOOK_SUBS_FONT_SIZE</label>
+        <input type="number" id="HOOK_SUBS_FONT_SIZE" min="0" max="300">
+        <label>HOOK_SUBS_COLOR</label>
+        <input type="text" id="HOOK_SUBS_COLOR" placeholder="&amp;H0000FFFF">
+        <label>HOOK_SUBS_HIGHLIGHT_COLOR</label>
+        <input type="text" id="HOOK_SUBS_HIGHLIGHT_COLOR" placeholder="&amp;H000000FF">
+        <label>HOOK_SUBS_OUTLINE</label>
+        <input type="number" id="HOOK_SUBS_OUTLINE" min="0" max="20">
+        <label>HOOK_SUBS_SHADOW</label>
+        <input type="number" id="HOOK_SUBS_SHADOW" min="0" max="20">
+        <label>HOOK_SUBS_ALIGNMENT</label>
+        <select id="HOOK_SUBS_ALIGNMENT">
+          <option value="2">bottom center</option>
+          <option value="5">middle center</option>
+          <option value="8">top center</option>
+        </select>
+      </div>
+      <div class="hint">Отдельный стиль хука: крупнее, ярче, по центру и с более сильной анимацией.</div>
     </div>
 
     <div class="section">
@@ -252,7 +286,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 const $ = (id) => document.getElementById(id);
 const envKeys = [
   "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE","WITH_SUBTITLES","SUBS_FONT",
-  "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE",
+  "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE","SUBS_ANIMATION",
+  "HOOK_SUBS_FONT","HOOK_SUBS_FONT_SIZE","HOOK_SUBS_COLOR",
+  "HOOK_SUBS_HIGHLIGHT_COLOR","HOOK_SUBS_OUTLINE","HOOK_SUBS_SHADOW",
+  "HOOK_SUBS_ALIGNMENT",
   "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
   "PARAKEET_USE_VAD","PARAKEET_VAD",
   "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS"

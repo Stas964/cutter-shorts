@@ -304,6 +304,14 @@ def build_settings() -> Settings:
         subs_max_words_per_line=_i("SUBS_MAX_WORDS_PER_LINE", 4),
         subs_highlight_color=env.get("SUBS_HIGHLIGHT_COLOR", "&H0000FFFF"),
         subs_base_color=env.get("SUBS_BASE_COLOR", "&H00FFFFFF"),
+        subs_animation=env.get("SUBS_ANIMATION", "pop").strip().lower(),
+        hook_subs_font=env.get("HOOK_SUBS_FONT", "").strip(),
+        hook_subs_font_size=_i("HOOK_SUBS_FONT_SIZE", 0),
+        hook_subs_color=env.get("HOOK_SUBS_COLOR", "&H0000FFFF").strip(),
+        hook_subs_highlight_color=env.get("HOOK_SUBS_HIGHLIGHT_COLOR", "&H000000FF").strip(),
+        hook_subs_outline=_i("HOOK_SUBS_OUTLINE", 6),
+        hook_subs_shadow=_i("HOOK_SUBS_SHADOW", 3),
+        hook_subs_alignment=_i("HOOK_SUBS_ALIGNMENT", 5),
     )
 
 
@@ -791,7 +799,10 @@ async def save_settings(payload: dict):
     allowed = {
         "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC", "HOOK_PAUSE",
         "SUBS_FONT", "SUBS_FONT_SIZE", "SUBS_MARGIN_V",
-        "SUBS_MAX_WORDS_PER_LINE", "WITH_SUBTITLES", "SKIP_ADS",
+        "SUBS_MAX_WORDS_PER_LINE", "SUBS_ANIMATION", "WITH_SUBTITLES", "SKIP_ADS",
+        "HOOK_SUBS_FONT", "HOOK_SUBS_FONT_SIZE", "HOOK_SUBS_COLOR",
+        "HOOK_SUBS_HIGHLIGHT_COLOR", "HOOK_SUBS_OUTLINE",
+        "HOOK_SUBS_SHADOW", "HOOK_SUBS_ALIGNMENT",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",
         "PARAKEET_MODEL", "PARAKEET_MODEL_DIR",
         "PARAKEET_QUANTIZATION", "PARAKEET_VAD", "PARAKEET_USE_VAD",

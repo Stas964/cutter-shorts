@@ -41,6 +41,16 @@ class Settings:
     subs_max_words_per_line: int = 4
     subs_highlight_color: str = "&H0000FFFF"
     subs_base_color: str = "&H00FFFFFF"
+    subs_animation: str = "pop"
+
+    # Отдельный, более агрессивный стиль для субтитров хука.
+    hook_subs_font: str = ""
+    hook_subs_font_size: int = 0  # 0 = авто (1.35x от SUBS_FONT_SIZE)
+    hook_subs_color: str = "&H0000FFFF"
+    hook_subs_highlight_color: str = "&H000000FF"
+    hook_subs_outline: int = 6
+    hook_subs_shadow: int = 3
+    hook_subs_alignment: int = 5  # 5 = центр экрана
 
     @property
     def resolution(self) -> tuple[int, int]:
