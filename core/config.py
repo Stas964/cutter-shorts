@@ -45,7 +45,9 @@ class Settings:
 
     # Обложка (первый кадр): один градиент на всю серию.
     cover_enabled: bool = True
-    cover_title: str = ""  # пусто = title проекта
+    cover_title: str = ""  # пусто = LLM придумает название
+    cover_title_llm: bool = True
+    cover_title_max_words: int = 4
     cover_part_template: str = "Часть {n}"
     cover_font: str = ""  # пусто = SUBS_FONT
     cover_seed: str = ""  # пусто = slug проекта

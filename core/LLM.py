@@ -110,19 +110,89 @@ def _format_segments(segments: list) -> str:
         lines.append(f"[{i}] {stamp}{text}")
     return "\n".join(lines)
 
-def _call_llm(user_prompt: str) -> str:
+def _call_llm_text(system_prompt: str, user_prompt: str, *,
+                   temperature: float = TEMPERATURE,
+                   max_tokens: int = MAX_TOKENS) -> str:
     client = _get_client()
     resp = client.chat.completions.create(
         model=LLM_MODEL,
         messages=[
-            {"role": "system", "content": _SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        temperature=TEMPERATURE,
-        max_tokens=MAX_TOKENS,
+        temperature=temperature,
+        max_tokens=max_tokens,
         response_format={"type": "text"},
     )
     return resp.choices[0].message.content
+
+
+def _call_llm(user_prompt: str) -> str:
+    return _call_llm_text(_SYSTEM_PROMPT, user_prompt)
+
+
+_TITLE_SYSTEM_PROMPT = """\
+Ты — редактор вирусных коротких видео (Shorts/Reels). Придумай название серии по истории.
+Правила:
+- 2–4 слова, не больше 4.
+- Только название: без кавычек, точки, эмодзи и пояснений.
+- На русском языке.
+- Отражай главный конфликт или интригу, а не общие слова вроде «история» или «жизнь».
+- Пиши так, чтобы хотелось открыть следующую часть.
+"""
+
+
+def _clean_title(raw: str, max_words: int = 4) -> str:
+    s = _strip_code_fences(raw or "")
+    s = s.splitlines()[0].strip() if s else ""
+    s = s.strip("\"'«»“”„` ")
+    s = re.sub(r"^(?:название|title)\s*[:\-–—]\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"[*_#]+", "", s)
+    s = re.sub(r"[^\w\s\-]", " ", s, flags=re.UNICODE)
+    s = re.sub(r"\s+", " ", s).strip(" -")
+    words = s.split()
+    if len(words) > max_words:
+        words = words[:max_words]
+    # Не оставляем в конце служебное слово после обрезки («... меня и»).
+    tail_stop = {
+        "и", "а", "но", "в", "во", "на", "с", "со", "к", "ко", "о", "об",
+        "от", "до", "по", "за", "из", "у", "не", "что", "как", "же", "ли",
+        "бы", "это", "то", "для", "при", "над", "под", "без",
+    }
+    while len(words) > 1 and words[-1].lower() in tail_stop:
+        words.pop()
+    s = " ".join(words).strip()
+    if not s:
+        return ""
+    return s[0].upper() + s[1:]
+
+
+def generate_series_title(transcript: dict, clips: list | None = None,
+                          max_words: int = 4) -> str:
+    """Короткое название серии (до max_words слов) по тексту истории."""
+    segments = transcript.get("segments") or []
+    if not segments:
+        return ""
+    text = " ".join((s.get("text") or "").strip() for s in segments)
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return ""
+    # Начало задаёт завязку, конец — развязку; середину для названия не берём.
+    if len(text) > 5000:
+        text = text[:2600] + " ... " + text[-2400:]
+
+    parts = [str(c.get("part") or "").strip() for c in (clips or [])]
+    parts = [p for p in parts if p]
+    parts_line = f"\n\nГлавы: {'; '.join(parts)}" if parts else ""
+
+    user_prompt = (
+        f"История:\n{text}{parts_line}\n\n"
+        f"Придумай название серии (до {max_words} слов) и верни только его."
+    )
+    raw = _call_llm_text(
+        _TITLE_SYSTEM_PROMPT, user_prompt, temperature=0.5, max_tokens=60,
+    )
+    return _clean_title(raw, max_words)
 
 def _strip_code_fences(s: str) -> str:
     s = s.strip()

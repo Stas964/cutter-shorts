@@ -321,6 +321,9 @@ def build_settings() -> Settings:
         cover_enabled=env.get("COVER_ENABLED", "true").strip().lower()
         in {"1", "true", "yes", "on"},
         cover_title=env.get("COVER_TITLE", "").strip(),
+        cover_title_llm=env.get("COVER_TITLE_LLM", "true").strip().lower()
+        in {"1", "true", "yes", "on"},
+        cover_title_max_words=max(2, min(8, _i("COVER_TITLE_MAX_WORDS", 4))),
         cover_part_template=env.get("COVER_PART_TEMPLATE", "Часть {n}").strip()
         or "Часть {n}",
         cover_font=env.get("COVER_FONT", "").strip(),
@@ -409,9 +412,55 @@ async def step_stt(video_path: Path):
     save_cache(STATE.project_slug, "transcript", transcript)
 
 
+def _apply_llm_env(env: dict[str, str]) -> None:
+    llm_mod.LLM_BASE_URL = env.get("LLM_BASE_URL", "http://26.217.1.47:1234/v1")
+    llm_mod.LLM_API_KEY = env.get("LLM_API_KEY", "lm-studio")
+    llm_mod.LLM_MODEL = env.get("LLM_MODEL", "local-model")
+    llm_mod.REQUEST_TIMEOUT = int(env.get("LLM_TIMEOUT", "600"))
+    llm_mod._client = None
+
+
+async def _ensure_cover_title(clips: list) -> None:
+    """Один раз придумывает короткое название серии и сохраняет в project.json."""
+    env = read_env()
+    if not _env_bool("COVER_ENABLED", True):
+        return
+    if (env.get("COVER_TITLE") or "").strip():
+        return  # ручное название важнее
+    meta = read_project(STATE.project_slug) or {}
+    if str(meta.get("cover_title") or "").strip():
+        return  # уже сгенерировано — не меняем при повторных рендерах
+    if not _env_bool("COVER_TITLE_LLM", True):
+        return
+    try:
+        max_words = max(2, min(8, int((env.get("COVER_TITLE_MAX_WORDS") or "4").strip())))
+    except ValueError:
+        max_words = 4
+
+    STATE.log_line(f"Cover: generating series title with LLM (max {max_words} words)...")
+    loop = asyncio.get_event_loop()
+    try:
+        title = await loop.run_in_executor(
+            None, llm_mod.generate_series_title,
+            STATE.transcript, clips, max_words,
+        )
+    except Exception as e:
+        STATE.log_line(f"Cover: title LLM ERROR: {type(e).__name__}: {e}")
+        return
+    title = (title or "").strip()
+    if not title:
+        STATE.log_line("Cover: LLM returned empty title, falling back to project title")
+        return
+    update_project(
+        STATE.project_slug, cover_title=title, cover_title_source="llm",
+    )
+    STATE.log_line(f'Cover: series title "{title}"')
+
+
 async def step_llm():
     env = read_env()
     STATE.stage = "llm"
+    _apply_llm_env(env)
 
     # 1. Проверяем кэш
     cached = load_cache(STATE.project_slug, "clips")
@@ -439,16 +488,11 @@ async def step_llm():
                 for i, c in enumerate(cached)
             ],
         )
+        await _ensure_cover_title(cached)
         return
 
     # 2. Запускаем LLM
     STATE.log_line("LLM: splitting into chapters...")
-
-    llm_mod.LLM_BASE_URL = env.get("LLM_BASE_URL", "http://26.217.1.47:1234/v1")
-    llm_mod.LLM_API_KEY = env.get("LLM_API_KEY", "lm-studio")
-    llm_mod.LLM_MODEL = env.get("LLM_MODEL", "local-model")
-    llm_mod.REQUEST_TIMEOUT = int(env.get("LLM_TIMEOUT", "600"))
-    llm_mod._client = None
 
     loop = asyncio.get_event_loop()
     
@@ -521,6 +565,7 @@ async def step_llm():
             for i, c in enumerate(clips)
         ],
     )
+    await _ensure_cover_title(clips)
 
 
 def _pick_music(settings: Settings, rng: random.Random) -> Path | None:
@@ -611,6 +656,7 @@ async def step_render(video_path: Path):
     project_meta = read_project(STATE.project_slug) or {}
     cover_title = (
         (settings.cover_title or "").strip()
+        or str(project_meta.get("cover_title") or "").strip()
         or str(project_meta.get("title") or "").strip()
         or Path(video_path.name).stem
     )
@@ -903,7 +949,8 @@ async def save_settings(payload: dict):
         "HOOK_SUBS_HIGHLIGHT_COLOR", "HOOK_SUBS_OUTLINE",
         "HOOK_SUBS_SHADOW", "HOOK_SUBS_ALIGNMENT",
         "MUSIC_VOLUME", "MUSIC_DUCKING", "MUSIC_DIR", "MUSIC_FILE",
-        "COVER_ENABLED", "COVER_TITLE", "COVER_PART_TEMPLATE",
+        "COVER_ENABLED", "COVER_TITLE", "COVER_TITLE_LLM",
+        "COVER_TITLE_MAX_WORDS", "COVER_PART_TEMPLATE",
         "COVER_FONT", "COVER_SEED",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",
         "PARAKEET_MODEL", "PARAKEET_MODEL_DIR",
@@ -1021,9 +1068,12 @@ async def update_project_meta(slug: str, payload: dict):
     data = read_project(slug)
     if not data:
         raise HTTPException(404, "project not found")
-    for k in ("title", "tags", "description"):
+    for k in ("title", "tags", "description", "cover_title"):
         if k in payload:
             data[k] = payload[k]
+    if "cover_title" in payload:
+        data["cover_title"] = str(payload.get("cover_title") or "").strip()
+        data["cover_title_source"] = "manual" if data["cover_title"] else ""
     write_project(slug, data)
     return {"ok": True}
 
