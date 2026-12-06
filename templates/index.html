@@ -276,6 +276,23 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     </div>
 
     <div class="section">
+      <h3>Cover (first frame)</h3>
+      <div class="grid">
+        <label>COVER_ENABLED</label>
+        <select id="COVER_ENABLED"><option value="true">Yes</option><option value="false">No</option></select>
+        <label>COVER_TITLE</label>
+        <input type="text" id="COVER_TITLE" placeholder="empty: project title">
+        <label>COVER_PART_TEMPLATE</label>
+        <input type="text" id="COVER_PART_TEMPLATE" placeholder="Часть {n}  (есть {n} и {total})">
+        <label>COVER_FONT</label>
+        <input type="text" id="COVER_FONT" placeholder="Arial Black">
+        <label>COVER_SEED</label>
+        <input type="text" id="COVER_SEED" placeholder="empty: per project">
+      </div>
+      <div class="hint">Один градиент на всю серию. Обложка = первый кадр, без сдвига звука и субтитров.</div>
+    </div>
+
+    <div class="section">
       <h3>Log</h3>
       <div class="progress"><div class="progress-bar" id="progress"></div></div>
       <div class="log" id="log">Ready.</div>
@@ -309,6 +326,7 @@ const envKeys = [
   "HOOK_SUBS_HIGHLIGHT_COLOR","HOOK_SUBS_OUTLINE","HOOK_SUBS_SHADOW",
   "HOOK_SUBS_ALIGNMENT",
   "MUSIC_VOLUME","MUSIC_DUCKING","MUSIC_DIR","MUSIC_FILE",
+  "COVER_ENABLED","COVER_TITLE","COVER_PART_TEMPLATE","COVER_FONT","COVER_SEED",
   "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
   "PARAKEET_USE_VAD","PARAKEET_VAD",
   "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS"

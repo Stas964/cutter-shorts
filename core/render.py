@@ -70,7 +70,7 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
                            ass: Path | None, out: Path, settings: Settings, work: Path,
                            hook_sec: float = 2.5, hook_time: float | None = None,
                            hook_dur: float = 0.0, hook_pause: float = 0.0,
-                           music: Path | None = None) -> Path:
+                           music: Path | None = None, cover: Path | None = None) -> Path:
     W, H, F = settings.width, settings.height, settings.fps
     speed = settings.voice_speed
     if not media_list: raise ValueError("media_list пуст")
@@ -79,6 +79,8 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
     for p in media_list: inputs += ["-i", str(Path(p).resolve())]
 
     n_media = len(media_list)
+    # Индексы входов: clip=0, attention=1, media=2..2+n_media-1, затем music/cover.
+    input_count = 2 + n_media
     parts = []
 
     # 1. Фоновое видео
@@ -150,8 +152,9 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
             total_dur += hook_pause
         total_dur = max(0.5, total_dur)
 
-        music_idx = 2 + n_media
+        music_idx = input_count
         inputs += ["-stream_loop", "-1", "-i", str(Path(music).resolve())]
+        input_count += 1
 
         fade_in, fade_out = 0.4, 0.6
         fade_out_st = max(0.0, total_dur - fade_out)
@@ -184,10 +187,27 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
                  music_vol, settings.music_ducking)
 
     # 3. Субтитры на фоне
-    if ass is not None: 
-        parts.append(f"[{bg_label}]ass={Path(ass).name},format=yuv420p[vout]")
-    else: 
-        parts.append(f"[{bg_label}]format=yuv420p[vout]")
+    if ass is not None:
+        base = f"[{bg_label}]ass={Path(ass).name},format=yuv420p"
+    else:
+        base = f"[{bg_label}]format=yuv420p"
+
+    # 4. Обложка: подменяем ровно первый кадр, не меняя длительность и звук.
+    cover_idx = None
+    if cover is not None:
+        cover_idx = input_count
+        inputs += ["-i", str(Path(cover).resolve())]
+        input_count += 1
+
+    if cover_idx is not None:
+        parts.append(f"{base}[vbase]")
+        parts.append(f"[{cover_idx}:v]scale={W}:{H},setsar=1,format=rgba[coverv]")
+        parts.append(
+            f"[vbase][coverv]overlay=0:0:eof_action=pass:"
+            f"enable='lt(t,{1.0 / F:.6f})',format=yuv420p[vout]"
+        )
+    else:
+        parts.append(f"{base}[vout]")
 
     filter_complex = ";".join(parts)
 
@@ -407,7 +427,8 @@ def _resolve_hook(clip: dict, start: float, end: float) -> tuple[float | None, f
 def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path,
                 settings: Settings, *, attention: Path | None = None, media: list[Path] | None = None,
                 with_subtitles: bool = True, hook_sec: float = 2.5,
-                hook_pause: float = 0.0, music: Path | None = None) -> Path:
+                hook_pause: float = 0.0, music: Path | None = None,
+                cover: Path | None = None) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     start = float(clip["start"]); end = float(clip["end"])
     raw = work / "raw.mp4"
@@ -443,4 +464,4 @@ def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path
     
     return make_vertical_and_subs(raw, attention, media, ass, out, settings, work,
                                   hook_sec=hook_sec, hook_time=hook_time, hook_dur=hook_dur,
-                                  hook_pause=hook_pause, music=music)
+                                  hook_pause=hook_pause, music=music, cover=cover)

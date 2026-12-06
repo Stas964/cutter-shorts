@@ -43,6 +43,13 @@ class Settings:
     subs_base_color: str = "&H00FFFFFF"
     subs_animation: str = "pop"
 
+    # Обложка (первый кадр): один градиент на всю серию.
+    cover_enabled: bool = True
+    cover_title: str = ""  # пусто = title проекта
+    cover_part_template: str = "Часть {n}"
+    cover_font: str = ""  # пусто = SUBS_FONT
+    cover_seed: str = ""  # пусто = slug проекта
+
     # Отдельный, более агрессивный стиль для субтитров хука.
     hook_subs_font: str = ""
     hook_subs_font_size: int = 0  # 0 = авто (1.35x от SUBS_FONT_SIZE)

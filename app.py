@@ -26,6 +26,7 @@ from core.config import Settings
 from core import STT as stt_mod
 from core import LLM as llm_mod
 from core.render import render_clip, MUSIC_EXT
+from core.cover import generate_cover, palette_for
 
 
 ROOT = Path(__file__).parent
@@ -317,6 +318,13 @@ def build_settings() -> Settings:
         in {"1", "true", "yes", "on"},
         music_dir=env.get("MUSIC_DIR", "music").strip(),
         music_file=env.get("MUSIC_FILE", "").strip(),
+        cover_enabled=env.get("COVER_ENABLED", "true").strip().lower()
+        in {"1", "true", "yes", "on"},
+        cover_title=env.get("COVER_TITLE", "").strip(),
+        cover_part_template=env.get("COVER_PART_TEMPLATE", "Часть {n}").strip()
+        or "Часть {n}",
+        cover_font=env.get("COVER_FONT", "").strip(),
+        cover_seed=env.get("COVER_SEED", "").strip(),
     )
 
 
@@ -599,6 +607,27 @@ async def step_render(video_path: Path):
     for old in STATE.project_dir.glob("clip_*.mp4"):
         old.unlink()
 
+    # Обложка: один градиент на всю серию, текст и номер части — на каждый клип.
+    project_meta = read_project(STATE.project_slug) or {}
+    cover_title = (
+        (settings.cover_title or "").strip()
+        or str(project_meta.get("title") or "").strip()
+        or Path(video_path.name).stem
+    )
+    cover_seed = (settings.cover_seed or "").strip() or STATE.project_slug
+    cover_colors = palette_for(cover_seed) if settings.cover_enabled else None
+    if settings.cover_enabled:
+        for old in STATE.project_dir.glob("cover_*.png"):
+            old.unlink()
+        STATE.log_line(
+            f"Cover: first frame, title=\"{cover_title}\", "
+            f"gradient={cover_colors[0]}->{cover_colors[1]}"
+        )
+    part_no = 0
+    render_total = sum(
+        1 for c in STATE.clips if not (skip_ads and c.get("skip"))
+    )
+
     total = len(STATE.clips)
     STATE.total_clips = total
     STATE.current_clip = 0
@@ -619,6 +648,18 @@ async def step_render(video_path: Path):
             STATE.current_clip = idx
             STATE.progress = idx / total
             continue
+
+        part_no += 1
+        part_text = f"Часть {part_no}"
+        if settings.cover_enabled:
+            try:
+                part_text = settings.cover_part_template.format(
+                    n=part_no, total=render_total,
+                )
+            except (KeyError, ValueError, IndexError):
+                part_text = f"Часть {part_no}"
+            if not part_text.strip():
+                part_text = f"Часть {part_no}"
 
         STATE.current_clip = idx
         hook_dbg = ""
@@ -657,17 +698,29 @@ async def step_render(video_path: Path):
         if work.exists():
             shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True, exist_ok=True)
+        cover_path = STATE.project_dir / f"cover_{part_no:03d}.png"
 
         def _do_render(clip=clip, out=out, work=work,
                        attention=attention, media_list=media_list,
                        settings=settings, with_subtitles=with_subtitles,
                        hook_sec=hook_sec, hook_pause=hook_pause,
-                       music_track=music_track):
+                       music_track=music_track, cover_path=cover_path,
+                       part_text=part_text):
+            cover = None
+            if settings.cover_enabled and cover_colors is not None:
+                try:
+                    cover = generate_cover(
+                        cover_path, settings.width, settings.height,
+                        cover_title, part_text, cover_colors,
+                        font_name=settings.cover_font or settings.subs_font,
+                    )
+                except Exception as e:
+                    STATE.log_line(f"  Cover ERROR: {type(e).__name__}: {e}")
             render_clip(
                 video_path, clip, STATE.transcript, out, work, settings,
                 attention=attention, media=media_list,
                 with_subtitles=with_subtitles, hook_sec=hook_sec,
-                hook_pause=hook_pause, music=music_track,
+                hook_pause=hook_pause, music=music_track, cover=cover,
             )
 
         try:
@@ -680,6 +733,8 @@ async def step_render(video_path: Path):
 
         _set_clip_rendered(STATE.project_slug, idx, out.name, out.stat().st_size)
         STATE.log_line(f"  OK: {out.name} ({out.stat().st_size / 1024 / 1024:.1f} MB)")
+        if cover_path.exists():
+            STATE.log_line(f"  cover: {part_text} ({cover_path.name})")
         STATE.progress = idx / total
 
     STATE.log_line("Render: done")
@@ -848,6 +903,8 @@ async def save_settings(payload: dict):
         "HOOK_SUBS_HIGHLIGHT_COLOR", "HOOK_SUBS_OUTLINE",
         "HOOK_SUBS_SHADOW", "HOOK_SUBS_ALIGNMENT",
         "MUSIC_VOLUME", "MUSIC_DUCKING", "MUSIC_DIR", "MUSIC_FILE",
+        "COVER_ENABLED", "COVER_TITLE", "COVER_PART_TEMPLATE",
+        "COVER_FONT", "COVER_SEED",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",
         "PARAKEET_MODEL", "PARAKEET_MODEL_DIR",
         "PARAKEET_QUANTIZATION", "PARAKEET_VAD", "PARAKEET_USE_VAD",
