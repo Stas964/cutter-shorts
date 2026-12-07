@@ -24,7 +24,21 @@ MIN_CLIP_SEC = 60.0       # Ниже этого эпизод считается 
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
-CLIP_SPLIT_VERSION = 5    # v5: все разрезы — в паузах между словами
+CLIP_SPLIT_VERSION = 6    # v6: умный фолбэк хука — реальный вопрос/фраза, а не обрывок
+
+# Слова, с которых начинается вопрос (для поиска хука без «?»).
+_QUESTION_WORDS = {
+    "кто", "что", "почему", "зачем", "как", "когда", "где", "куда",
+    "откуда", "чей", "чья", "чьё", "чьи", "какой", "какая", "какое",
+    "какие", "каких", "сколько", "неужели", "разве", "ли",
+}
+
+# Хвосты роликов и призывы к действию — плохой холодный открывающий кадр.
+_BAD_HOOK_MARKERS = (
+    "подписывайтесь", "подпишись", "подписывайся", "ставьте лайк",
+    "лайк", "комментари", "напишите", "спасибо за просмотр",
+    "до встречи", "всем пока", "удачи", "канал", "ролик",
+)
 # ===================
 
 _SYSTEM_PROMPT = """\
@@ -61,13 +75,15 @@ RULES:
    and together cover the WHOLE transcript. The first chapter starts at the very
    beginning; the last chapter ends at the very end.
 
-5. QUOTES: Prefer copying text_start, text_end and hook_phrase verbatim from the
-   transcript. If a word form differs, keep it as close to the transcript as possible.
+5. QUOTES: text_start, text_end and hook_phrase MUST be copied VERBATIM from
+   the transcript — character for character, same word forms, same order.
+   Never paraphrase, translate, shorten or invent a quote. Before answering,
+   verify that each quote appears in the transcript segment you reference.
 
 6. COLD OPEN: For `text_start`, pick the actual beginning of the chapter.
    For `hook_phrase`, find the strongest spoken line in the middle/climax and
    PREFER a short, self-contained question (3-8 words). A good hook question:
-   - already exists in the transcript and is copied verbatim from ONE segment
+   - already exists in the transcript and is copied VERBATIM from ONE segment
      (never stitch words across segments and never invent a question);
    - reads as a real or rhetorical question: it has a question word in the
      transcript's language (for Russian: кто, что, почему, зачем, как, когда,
@@ -78,9 +94,13 @@ RULES:
    If the chapter has several questions, choose the most emotional or revealing
    one near the climax. A question is preferred over a statement, even a
    shocking one. Only if the chapter has no natural question, fall back to a
-   short, shocking 2-5 word statement from the climax.
+   short, shocking 2-5 word statement copied verbatim from the climax.
+   If you cannot find an exact question or statement, set `hook_phrase` to "".
    `hook_seg` MUST be an existing [i] segment number from the transcript,
-   inside this chapter, where that phrase is spoken.
+   inside this chapter, where that exact phrase is spoken.
+   Example: if segment [6] contains "Откуда у нее были деньги?", then
+   hook_phrase must be "Откуда у нее были деньги?", not a paraphrase like
+   "Почему она не брала?" or "Откуда деньги?".
 
 7. Every quote must be unique.
 """
@@ -284,6 +304,201 @@ def _between_words(prev_end: float, next_start: float,
     return (prev_end + next_start) / 2.0
 
 
+def _find_token_span(tokens: list[str],
+                     target: list[str]) -> tuple[int, int] | None:
+    """Ищет непрерывный фрагмент target в tokens (точное совпадение)."""
+    n = len(target)
+    if n == 0 or n > len(tokens):
+        return None
+    for i in range(len(tokens) - n + 1):
+        if tokens[i:i + n] == target:
+            return i, i + n - 1
+    # Редкий случай: STT-текст сегмента чуть отличается от word-таймкодов.
+    best = None
+    best_score = 0.0
+    target_s = " ".join(target)
+    for i in range(len(tokens) - n + 1):
+        score = fuzz.ratio(target_s, " ".join(tokens[i:i + n]))
+        if score > best_score:
+            best_score = score
+            best = (i, i + n - 1)
+    return best if best_score >= 85 else None
+
+
+def _sentence_spans(seg: dict) -> list[dict]:
+    """Разбивает сегмент на предложения и привязывает их к словам."""
+    text = str(seg.get("text") or "").strip()
+    words = seg.get("words") or []
+    if not text or not words:
+        return []
+
+    indexed = []
+    for i, w in enumerate(words):
+        # Одно слово STT может после нормализации дать два токена («из-за»).
+        for token in _normalize(w.get("text") or "").split():
+            indexed.append((i, token))
+    flat = [t for _, t in indexed]
+    if not flat:
+        return []
+
+    out = []
+    for sent in re.split(r"(?<=[.!?…])\s+", text):
+        sent = sent.strip()
+        if not sent:
+            continue
+        tokens = _normalize(sent).split()
+        if not tokens:
+            continue
+        pos = _find_token_span(flat, tokens)
+        if pos is None:
+            continue
+        a, b = pos
+        # «?» — самый надёжный признак. Без него вопросом считаем только
+        # короткую фразу с вопросительным словом в начале и без запятой:
+        # «Когда мне была нужна поддержка, ...» — это придаточное, не вопрос.
+        is_question = (
+            "?" in sent
+            or (
+                tokens[0] in _QUESTION_WORDS
+                and len(tokens) <= 10
+                and "," not in sent
+            )
+        )
+        out.append({
+            "text": sent,
+            "tokens": tokens,
+            "a": indexed[a][0],
+            "b": indexed[b][0],
+            "question": is_question,
+        })
+    return out
+
+
+def _is_bad_hook_text(text: str) -> bool:
+    norm = _normalize(text)
+    return any(marker in norm for marker in _BAD_HOOK_MARKERS)
+
+
+def _phrase_sentence(segments: list, start_idx: int, end_idx: int,
+                     phrase: str) -> tuple[dict, dict] | None:
+    """Находит предложение, внутри которого лежит цитата.
+
+    Сначала точное совпадение. Если модель чуть исказила словоформу или
+    цитата перешла границу сегмента, берём предложение с максимальным
+    пересечением слов (но не меньше 60% слов цитаты).
+    """
+    target = _normalize(phrase).split()
+    n = len(target)
+    if not n:
+        return None
+    start_idx = max(0, start_idx)
+    end_idx = min(len(segments) - 1, end_idx)
+    target_set = set(target)
+    best = None
+    best_overlap = 0.0
+    for si in range(start_idx, end_idx + 1):
+        seg = segments[si]
+        for sp in _sentence_spans(seg):
+            tokens = sp["tokens"]
+            for i in range(len(tokens) - n + 1):
+                if tokens[i:i + n] == target:
+                    return seg, sp
+            overlap = len(target_set & set(tokens)) / len(target_set)
+            if overlap > best_overlap:
+                best_overlap = overlap
+                best = (seg, sp)
+    if best is not None and best_overlap >= 0.6:
+        return best
+    return None
+
+
+def _span_hook(seg: dict, a: int, b: int) -> tuple[float, float, str] | None:
+    words = seg.get("words") or []
+    if a < 0 or b >= len(words) or b < a:
+        return None
+    h_start = float(words[a]["start"])
+    h_end = float(words[b]["end"])
+    text = " ".join(str(words[i].get("text", "")).strip() for i in range(a, b + 1))
+    return h_start, h_end, text
+
+
+def _best_question_hook(segments: list, start_idx: int, end_idx: int,
+                        prefer_idx: int | None = None
+                        ) -> tuple[float, float, str] | None:
+    """Ищет лучший настоящий вопрос внутри клипа.
+
+    Нужен, когда LLM перефразировала вопрос и дословный поиск не сработал.
+    В отличие от старого фолбэка не берёт случайные слова с начала сегмента.
+    """
+    if not segments:
+        return None
+    start_idx = max(0, start_idx)
+    end_idx = min(len(segments) - 1, end_idx)
+    if end_idx < start_idx:
+        return None
+
+    best = None
+    best_score = -1.0
+    span_total = max(1, end_idx - start_idx)
+    for si in range(start_idx, end_idx + 1):
+        for sp in _sentence_spans(segments[si]):
+            if not sp["question"]:
+                continue
+            tokens = sp["tokens"]
+            n = len(tokens)
+            if n < 2 or n > 14:
+                continue
+            if all(t in _QUESTION_WORDS for t in tokens):
+                continue
+            if _is_bad_hook_text(sp["text"]):
+                continue
+
+            score = 0.0
+            if "?" in sp["text"]:
+                score += 5.0
+            if tokens[0] in _QUESTION_WORDS:
+                score += 2.0
+            if 3 <= n <= 9:
+                score += 3.0
+            elif n <= 12:
+                score += 1.0
+            else:
+                score -= 1.0
+            if prefer_idx is not None and si == prefer_idx:
+                score += 3.0
+            # Ближе к концу клипа — ближе к кульминации.
+            score += 2.0 * (si - start_idx) / span_total
+
+            if score > best_score:
+                best_score = score
+                best = (segments[si], sp)
+
+    if best is None:
+        return None
+    seg, sp = best
+    return _span_hook(seg, sp["a"], sp["b"])
+
+
+def _last_sentence_hook(segments: list, start_idx: int, end_idx: int
+                        ) -> tuple[float, float, str] | None:
+    """Последнее нормальное предложение клипа как клиффхэнгер.
+
+    Лучше полная фраза «Ты наказан, иди в свою комнату...», чем случайные
+    последние три слова вроде «звонить отцу».
+    """
+    if not segments:
+        return None
+    start_idx = max(0, start_idx)
+    end_idx = min(len(segments) - 1, end_idx)
+    for si in range(end_idx, start_idx - 1, -1):
+        seg = segments[si]
+        for sp in reversed(_sentence_spans(seg)):
+            n = len(sp["tokens"])
+            if 3 <= n <= 12 and not _is_bad_hook_text(sp["text"]):
+                return _span_hook(seg, sp["a"], sp["b"])
+    return None
+
+
 def _nearest_time(values: list[float], target: float,
                   tolerance: float = 0.05) -> int | None:
     """Индекс ближайшего таймкода в пределах tolerance (или None)."""
@@ -475,10 +690,14 @@ def _pick_split_end(segments: list, start_idx: int, hard_end_idx: int,
     return best_idx
 
 
-def _apply_part_hook(clip: dict, flat_text: str,
+def _apply_part_hook(clip: dict, segments: list, flat_text: str,
                      word_times: list[tuple[float, float]]) -> None:
-    """Хук для авто-нарезанной части: последние слова части как клиффхэнгер."""
-    fb = _clip_end_hook(clip["start"], clip["end"], flat_text, word_times, n=3)
+    """Хук для авто-нарезанной части: последняя осмысленная фраза."""
+    fb = _last_sentence_hook(
+        segments, int(clip["start_seg"]), int(clip["end_seg"]),
+    )
+    if not fb:
+        fb = _clip_end_hook(clip["start"], clip["end"], flat_text, word_times, n=3)
     dbg = clip.setdefault("_debug", {})
     if not fb:
         clip["hook_time"] = None
@@ -520,7 +739,7 @@ def _ensure_hook(clip: dict, segments: list, flat_text: str,
         dbg["hook_time"] = float(h)
         dbg["hook_time_rel"] = clip["hook_time_rel"]
         return
-    _apply_part_hook(clip, flat_text, word_times)
+    _apply_part_hook(clip, segments, flat_text, word_times)
 
 
 def _normalize_coverage(clips: list, segments: list) -> list:
@@ -689,7 +908,7 @@ def _split_long_clips(clips: list, segments: list, flat_text: str,
                     "hook_time_rel": part["hook_time_rel"],
                 })
             else:
-                _apply_part_hook(part, flat_text, word_times)
+                _apply_part_hook(part, segments, flat_text, word_times)
 
             out.append(part)
 
@@ -697,42 +916,54 @@ def _split_long_clips(clips: list, segments: list, flat_text: str,
 
 
 def _hook_from_segment(seg: dict, q_hook: str, window: int) -> tuple[float, float, str] | None:
-    """Детерминированный фолбэк: берёт 2-8 слов из сегмента-кульминации.
+    """Фолбэк по сегменту-кульминации.
 
-    Модель может перефразировать цитату и/или указать только `hook_seg`.
-    Тогда мы ищем в этом сегменте окно, максимально пересекающееся по словам
-    с `hook_phrase`, а если пересечения нет — берём начало сегмента. Так хук
-    всегда состоит из реально произнесённых слов.
+    Сюда попадаем только если дословный поиск цитаты не удался. Сначала
+    ищем в сегменте настоящий вопрос: он всегда лучше случайного обрывка.
+    Если вопросов нет — пробуем окно, реально пересекающееся с `hook_phrase`.
     """
     words = seg.get("words") or []
     if not words:
         return None
+
+    # Настоящий вопрос из сегмента-кульминации.
+    q_fb = _best_question_hook([seg], 0, 0, prefer_idx=0)
+    if q_fb is not None:
+        return q_fb
 
     tokens = [_normalize(w.get("text") or "") for w in words]
     q_norm = _normalize(q_hook)
     q_words = q_norm.split()
     n = max(2, min(8, window or len(q_words) or 3))
     n = min(n, len(words))
+    if not q_words:
+        return None
 
     best_score = -1.0
     best_start = 0
+    best_overlap = 0
+    best_ratio = 0.0
     for start in range(0, len(words) - n + 1):
         chunk_tokens = tokens[start:start + n]
         chunk = " ".join(t for t in chunk_tokens if t)
         overlap = len(set(q_words) & set(chunk_tokens))
-        score = overlap * 100 + fuzz.partial_ratio(q_norm, chunk)
+        ratio = fuzz.partial_ratio(q_norm, chunk)
+        score = overlap * 100 + ratio
         if score > best_score:
             best_score = score
             best_start = start
+            best_overlap = overlap
+            best_ratio = ratio
 
-    chosen = words[best_start:best_start + n]
-    if not chosen:
-        return None
-
-    h_start = float(chosen[0]["start"])
-    h_end = float(chosen[-1]["end"])
-    text = " ".join(str(w.get("text", "")).strip() for w in chosen)
-    return h_start, h_end, text
+    # Строже, чем раньше: половина слов цитаты — ещё не цитата.
+    need = max(1, math.ceil(len(q_words) * 0.6))
+    if best_overlap >= need and best_ratio >= 80.0:
+        chosen = words[best_start:best_start + n]
+        h_start = float(chosen[0]["start"])
+        h_end = float(chosen[-1]["end"])
+        text = " ".join(str(w.get("text", "")).strip() for w in chosen)
+        return h_start, h_end, text
+    return None
 
 
 def find_segment_id(segments: list, quote: str, start_hint: int = 0,
@@ -944,11 +1175,31 @@ def split_into_clips(transcript: dict) -> list:
                 h_end = min(float(word_times[last_i][1]), end_time)
 
                 if h_end > h_start:
-                    hook_time = h_start
-                    hook_time_rel = h_start - start_time
-                    hook_dur = h_end - h_start
-                    hook_text = " ".join(flat_text.split()[hook_word_i:hook_word_i + hook_window])
-                    hook_source = "exact"
+                    exact_text = " ".join(
+                        flat_text.split()[hook_word_i:hook_word_i + hook_window]
+                    )
+                    # Модель может вернуть обрывок фразы («зачем он тот папа»).
+                    # Если он лежит внутри нормального предложения — расширяем
+                    # хук до этого предложения, чтобы он звучал как мысль.
+                    expanded = _phrase_sentence(
+                        segments, start_idx, end_idx, exact_text,
+                    )
+                    if expanded is not None:
+                        seg_e, sp_e = expanded
+                        n_e = len(sp_e["tokens"])
+                        if 2 <= n_e <= 14 and not _is_bad_hook_text(sp_e["text"]):
+                            span = _span_hook(seg_e, sp_e["a"], sp_e["b"])
+                            if span:
+                                h_start = max(span[0], start_time)
+                                h_end = min(span[1], end_time)
+                                exact_text = span[2]
+
+                    if h_end > h_start and not _is_bad_hook_text(exact_text):
+                        hook_time = h_start
+                        hook_time_rel = h_start - start_time
+                        hook_dur = h_end - h_start
+                        hook_text = exact_text
+                        hook_source = "exact"
 
             # Фолбэк: модель указала сегмент-кульминацию, но цитата не совпала
             # дословно. Берём реальные слова прямо из этого сегмента.
@@ -966,9 +1217,38 @@ def split_into_clips(transcript: dict) -> list:
                         hook_source = "segment"
                         sim_hook = 0.0
 
-        # Последний фолбэк: если модель не дала ни дословной цитаты, ни валидного
-        # hook_seg, берём последние 2-3 реальных слова клипа — это клиффхэнгер.
-        # Благодаря этому хук есть у каждого клипа, и он всегда звучит в аудио.
+        # Если LLM перефразировала вопрос, ищем настоящий вопрос в клипе.
+        # Это лучше, чем случайные слова из hook_seg.
+        if hook_time is None:
+            fb = _best_question_hook(
+                segments, start_idx, end_idx, prefer_idx=hook_seg_hint,
+            )
+            if fb:
+                h_start, h_end, hook_text = fb
+                h_start = max(h_start, start_time)
+                h_end = min(h_end, end_time)
+                if h_end > h_start:
+                    hook_time = h_start
+                    hook_time_rel = h_start - start_time
+                    hook_dur = h_end - h_start
+                    hook_source = "question"
+                    sim_hook = 0.0
+
+        # Нет вопросов — берём последнее нормальное предложение клипа.
+        if hook_time is None:
+            fb = _last_sentence_hook(segments, start_idx, end_idx)
+            if fb:
+                h_start, h_end, hook_text = fb
+                h_start = max(h_start, start_time)
+                h_end = min(h_end, end_time)
+                if h_end > h_start:
+                    hook_time = h_start
+                    hook_time_rel = h_start - start_time
+                    hook_dur = h_end - h_start
+                    hook_source = "sentence"
+                    sim_hook = 0.0
+
+        # Последний фолбэк: последние 2-3 реальных слова клипа.
         if hook_time is None and word_times and flat_text:
             fb = _clip_end_hook(start_time, end_time, flat_text, word_times, n=3)
             if fb:
