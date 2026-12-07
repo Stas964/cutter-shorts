@@ -98,9 +98,6 @@ RULES:
    If you cannot find an exact question or statement, set `hook_phrase` to "".
    `hook_seg` MUST be an existing [i] segment number from the transcript,
    inside this chapter, where that exact phrase is spoken.
-   Example: if segment [6] contains "Откуда у нее были деньги?", then
-   hook_phrase must be "Откуда у нее были деньги?", not a paraphrase like
-   "Почему она не брала?" or "Откуда деньги?".
 
 7. Every quote must be unique.
 """
