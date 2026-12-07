@@ -24,7 +24,7 @@ MIN_CLIP_SEC = 60.0       # Ниже этого эпизод считается 
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
-CLIP_SPLIT_VERSION = 4    # v4: общее описание хука-вопроса + настраиваемая пауза
+CLIP_SPLIT_VERSION = 5    # v5: все разрезы — в паузах между словами
 # ===================
 
 _SYSTEM_PROMPT = """\
@@ -265,6 +265,133 @@ def _first_word_idx(word_to_seg: list[int], seg_idx: int) -> int:
         if s >= seg_idx:
             return i
     return len(word_to_seg)
+
+
+def _between_words(prev_end: float, next_start: float,
+                   max_pad: float | None = None) -> float:
+    """Точка разреза в паузе между словами.
+
+    По умолчанию — середина паузы. max_pad ограничивает отступ от края слова
+    (нужно для хука, чтобы в начало ролика не попала половина длинной паузы).
+    Если слова перекрываются по таймкодам (бывает у STT), берём середину
+    перекрытия: соседние клипы режутся в одной точке, без разрыва и наложения.
+    """
+    if next_start > prev_end + 1e-4:
+        pad = (next_start - prev_end) / 2.0
+        if max_pad is not None:
+            pad = min(pad, max_pad)
+        return prev_end + pad
+    return (prev_end + next_start) / 2.0
+
+
+def _nearest_time(values: list[float], target: float,
+                  tolerance: float = 0.05) -> int | None:
+    """Индекс ближайшего таймкода в пределах tolerance (или None)."""
+    best_i = None
+    best_d = tolerance
+    for i, v in enumerate(values):
+        d = abs(float(v) - target)
+        if d <= best_d:
+            best_i, best_d = i, d
+    return best_i
+
+
+def _snap_clip_edges(clip: dict, word_to_seg: list[int],
+                     word_times: list[tuple[float, float]]) -> None:
+    """Сдвигает начало/конец клипа в паузу между словами.
+
+    Границы клипа заданы сегментами, а сегменты могут начинаться/заканчиваться
+    ровно на краю слова. Из-за этого первый/последний слог иногда «съедался».
+    Берём середину паузы: перед первым словом клипа и после последнего.
+    """
+    if not word_times:
+        return
+    a = int(clip["start_seg"])
+    b = int(clip["end_seg"])
+    first = _first_word_idx(word_to_seg, a)
+    last = _first_word_idx(word_to_seg, b + 1) - 1
+    if first >= len(word_times) or last < first:
+        return
+
+    old_start = float(clip["start"])
+    old_end = float(clip["end"])
+    new_start = old_start
+    new_end = old_end
+
+    if first > 0:
+        prev_end = float(word_times[first - 1][1])
+        cur_start = float(word_times[first][0])
+        new_start = max(0.0, _between_words(prev_end, cur_start))
+
+    if last + 1 < len(word_times):
+        cur_end = float(word_times[last][1])
+        nxt_start = float(word_times[last + 1][0])
+        new_end = _between_words(cur_end, nxt_start)
+
+    if new_end - new_start <= 0.05:
+        return
+
+    clip["start"] = round(new_start, 3)
+    clip["end"] = round(new_end, 3)
+    clip["duration"] = round(new_end - new_start, 2)
+
+    # Хук задан абсолютным временем — пересчитываем смещение от нового начала.
+    ht = clip.get("hook_time")
+    if ht is not None:
+        clip["hook_time_rel"] = round(max(0.0, float(ht) - new_start), 3)
+    elif clip.get("hook_time_rel") is not None:
+        rel = float(clip["hook_time_rel"]) + (old_start - new_start)
+        clip["hook_time_rel"] = round(max(0.0, rel), 3)
+    dbg = clip.get("_debug")
+    if isinstance(dbg, dict) and clip.get("hook_time_rel") is not None:
+        dbg["hook_time_rel"] = clip["hook_time_rel"]
+
+
+def _snap_hook_edges(clip: dict,
+                     word_times: list[tuple[float, float]]) -> None:
+    """Сдвигает границы хука в паузы между словами, не обрезая слоги."""
+    ht = clip.get("hook_time")
+    dur = float(clip.get("hook_dur") or 0.0)
+    if ht is None or dur <= 0 or not word_times:
+        return
+
+    h_start = float(ht)
+    h_end = h_start + dur
+    starts = [float(w[0]) for w in word_times]
+    ends = [float(w[1]) for w in word_times]
+
+    # Небольшой отступ от края слова защищает от обрезанных слогов, но не
+    # добавляет полсекунды тишины в начало/конец хука.
+    i = _nearest_time(starts, h_start)
+    if i is not None:
+        if i > 0:
+            prev_end = float(word_times[i - 1][1])
+            cur_start = float(word_times[i][0])
+            h_start = _between_words(prev_end, cur_start, max_pad=0.08)
+        else:
+            h_start = float(word_times[i][0])
+        h_start = max(float(clip["start"]), h_start)
+
+    j = _nearest_time(ends, h_end)
+    if j is not None:
+        if j + 1 < len(word_times):
+            cur_end = float(word_times[j][1])
+            nxt_start = float(word_times[j + 1][0])
+            h_end = _between_words(cur_end, nxt_start, max_pad=0.12)
+        else:
+            h_end = float(word_times[j][1])
+        h_end = min(float(clip["end"]), h_end)
+
+    if h_end - h_start <= 0.05:
+        return
+
+    clip["hook_time"] = round(h_start, 3)
+    clip["hook_dur"] = round(h_end - h_start, 3)
+    clip["hook_time_rel"] = round(max(0.0, h_start - float(clip["start"])), 3)
+    dbg = clip.setdefault("_debug", {})
+    dbg["hook_time"] = clip["hook_time"]
+    dbg["hook_time_rel"] = clip["hook_time_rel"]
+    dbg["hook_dur"] = clip["hook_dur"]
 
 
 def _clip_end_hook(start_time: float, end_time: float, flat_text: str,
@@ -893,6 +1020,13 @@ def split_into_clips(transcript: dict) -> list:
     clips = _split_long_clips(clips, segments, flat_text, word_times)
     # После деления мог остаться короткий хвост — склеиваем его обратно.
     clips = _merge_short_clips(clips, segments, flat_text, word_times)
+
+    # Все финальные разрезы — в середине паузы между словами, а не на краю
+    # слова: и границы клипов, и границы хука.
+    for c in clips:
+        _snap_clip_edges(c, word_to_seg, word_times)
+    for c in clips:
+        _snap_hook_edges(c, word_times)
 
     for c in clips:
         c["split_version"] = CLIP_SPLIT_VERSION
