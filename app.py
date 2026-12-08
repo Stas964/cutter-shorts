@@ -324,6 +324,7 @@ def build_settings() -> Settings:
         cover_title_llm=env.get("COVER_TITLE_LLM", "true").strip().lower()
         in {"1", "true", "yes", "on"},
         cover_title_max_words=max(2, min(8, _i("COVER_TITLE_MAX_WORDS", 4))),
+        cover_topic=env.get("COVER_TOPIC", "").strip(),
         cover_part_template=env.get("COVER_PART_TEMPLATE", "Часть {n}").strip()
         or "Часть {n}",
         cover_font=env.get("COVER_FONT", "").strip(),
@@ -684,6 +685,7 @@ async def step_render(video_path: Path):
             old.unlink()
         STATE.log_line(
             f"Cover: first frame, title=\"{cover_title}\", "
+            f"topic=\"{settings.cover_topic}\", "
             f"gradient={cover_colors[0]}->{cover_colors[1]} angle={cover_angle:.0f}"
         )
     part_no = 0
@@ -777,6 +779,7 @@ async def step_render(video_path: Path):
                         cover_title, part_text, cover_colors,
                         font_name=settings.cover_font or settings.subs_font,
                         angle=cover_angle,
+                        topic=settings.cover_topic,
                     )
                 except Exception as e:
                     STATE.log_line(f"  Cover ERROR: {type(e).__name__}: {e}")
@@ -968,7 +971,7 @@ async def save_settings(payload: dict):
         "HOOK_SUBS_SHADOW", "HOOK_SUBS_ALIGNMENT",
         "MUSIC_VOLUME", "MUSIC_DUCKING", "MUSIC_DIR", "MUSIC_FILE",
         "COVER_ENABLED", "COVER_TITLE", "COVER_TITLE_LLM",
-        "COVER_TITLE_MAX_WORDS", "COVER_PART_TEMPLATE",
+        "COVER_TITLE_MAX_WORDS", "COVER_TOPIC", "COVER_PART_TEMPLATE",
         "COVER_FONT", "COVER_SEED",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",
         "PARAKEET_MODEL", "PARAKEET_MODEL_DIR",

@@ -167,14 +167,51 @@ def _draw_line(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str,
               stroke_width=stroke, stroke_fill=(0, 0, 0, 235))
 
 
+def _draw_topic(draw: ImageDraw.ImageDraw, text: str, font_file: Path | None,
+                width: int) -> None:
+    """Небольшая плашка с темой ролика в левом верхнем углу.
+
+    Это служебная подпись для тех, кто проверяет канал (например, «Reddit»),
+    поэтому она ненавязчивая и не мешает заголовку.
+    """
+    text = " ".join(str(text or "").split())
+    if not text:
+        return
+
+    size = max(20, int(width * 0.034))
+    max_w = int(width * 0.62)
+    font = _load_font(font_file, size)
+    while size > 20 and draw.textlength(text, font=font) > max_w:
+        size -= 2
+        font = _load_font(font_file, size)
+
+    tw = draw.textlength(text, font=font)
+    pad_x = int(size * 0.80)
+    pad_y = int(size * 0.45)
+    margin = int(width * 0.05)
+    x0, y0 = margin, margin
+    x1 = x0 + tw + 2 * pad_x
+    y1 = y0 + size + 2 * pad_y
+    draw.rounded_rectangle(
+        (x0, y0, x1, y1), radius=(y1 - y0) / 2, fill=(255, 255, 255, 205),
+    )
+    draw.text(
+        ((x0 + x1) / 2, (y0 + y1) / 2), text, font=font,
+        anchor="mm", fill=(22, 22, 22, 255),
+    )
+
+
 def generate_cover(dest: Path, width: int, height: int, title: str, part: str,
                    colors: tuple[tuple[int, int, int], tuple[int, int, int]],
-                   font_name: str = "", angle: float = 32.0) -> Path:
+                   font_name: str = "", angle: float = 32.0,
+                   topic: str = "") -> Path:
     """Рисует PNG-обложку и сохраняет в dest."""
     img = _gradient(width, height, colors[0], colors[1], angle=angle)
     draw = ImageDraw.Draw(img, "RGBA")
     font_file = _font_path(font_name)
     max_w = int(width * 0.86)
+
+    _draw_topic(draw, topic, font_file, width)
 
     title = (title or "").strip()
     part = (part or "").strip()

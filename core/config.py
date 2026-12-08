@@ -48,6 +48,7 @@ class Settings:
     cover_title: str = ""  # пусто = LLM придумает название
     cover_title_llm: bool = True
     cover_title_max_words: int = 4
+    cover_topic: str = ""  # подпись темы на обложке, напр. "Reddit"
     cover_part_template: str = "Часть {n}"
     cover_font: str = ""  # пусто = SUBS_FONT
     cover_seed: str = ""  # пусто = slug проекта

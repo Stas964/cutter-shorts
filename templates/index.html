@@ -295,6 +295,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <select id="COVER_TITLE_LLM"><option value="true">Yes</option><option value="false">No</option></select>
         <label>COVER_TITLE_MAX_WORDS</label>
         <input type="number" id="COVER_TITLE_MAX_WORDS" min="2" max="8" step="1">
+        <label>COVER_TOPIC</label>
+        <input type="text" id="COVER_TOPIC" placeholder="empty: no badge (e.g. Reddit)">
         <label>COVER_PART_TEMPLATE</label>
         <input type="text" id="COVER_PART_TEMPLATE" placeholder="Часть {n}  (есть {n} и {total})">
         <label>COVER_FONT</label>
@@ -302,7 +304,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <label>COVER_SEED</label>
         <input type="text" id="COVER_SEED" placeholder="empty: per project">
       </div>
-      <div class="hint">Один градиент на всю серию. Обложка = первый кадр, без сдвига звука и субтитров.</div>
+      <div class="hint">Один градиент на всю серию. Обложка = первый кадр, без сдвига звука и субтитров. COVER_TOPIC — служебная плашка с темой в углу (напр. Reddit).</div>
     </div>
 
     <div class="section">
@@ -342,7 +344,7 @@ const envKeys = [
   "HOOK_SUBS_ALIGNMENT",
   "MUSIC_VOLUME","MUSIC_DUCKING","MUSIC_DIR","MUSIC_FILE",
   "COVER_ENABLED","COVER_TITLE","COVER_TITLE_LLM","COVER_TITLE_MAX_WORDS",
-  "COVER_PART_TEMPLATE","COVER_FONT","COVER_SEED",
+  "COVER_TOPIC","COVER_PART_TEMPLATE","COVER_FONT","COVER_SEED",
   "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
   "PARAKEET_USE_VAD","PARAKEET_VAD",
   "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS"
