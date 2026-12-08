@@ -18,6 +18,10 @@ GRADES = {"none": "", "vivid": "eq=contrast=1.06:saturation=1.20"}
 GRADIENT_PALETTES = [("0x0f2027", "0x2c5364")]
 MUSIC_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
+# Синхронно с core.LLM.HOOK_MIN_OFFSET_SEC: хук, который начинается в самом
+# начале клипа, дублирует первые секунды серии и поэтому не используется.
+HOOK_MIN_OFFSET_SEC = 1.0
+
 def _grade(settings: Settings) -> str:
     g = GRADES.get(settings.color_grade, "")
     return f",{g}" if g else ""
@@ -417,6 +421,9 @@ def _resolve_hook(clip: dict, start: float, end: float) -> tuple[float | None, f
         return None, 0.0
 
     hook_rel = max(0.0, hook_rel)
+    if hook_rel < HOOK_MIN_OFFSET_SEC:
+        # Хук = самое начало серии: он лишь повторит первые секунды.
+        return None, 0.0
     hook_dur = min(hook_dur, total - hook_rel)
     if hook_dur <= 0.05:
         return None, 0.0

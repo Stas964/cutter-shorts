@@ -29,7 +29,10 @@ TARGET_CLIP_MAX_SEC = 330.0
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
-CLIP_SPLIT_VERSION = 8    # v8: монотонная склейка без зацикливания
+# Хук, начинающийся в самом начале клипа, дублирует первые секунды серии.
+# Такой хук не нужен: лучше показать серию без него.
+HOOK_MIN_OFFSET_SEC = 1.0
+CLIP_SPLIT_VERSION = 9    # v9: хук в начале клипа отключается как дубль
 
 # Слова, с которых начинается вопрос (для поиска хука без «?»).
 _QUESTION_WORDS = {
@@ -764,6 +767,34 @@ def _ensure_hook(clip: dict, segments: list, flat_text: str,
     _apply_part_hook(clip, segments, flat_text, word_times)
 
 
+def _drop_leading_hook(clip: dict) -> None:
+    """Убирает хук, который начинается почти в самом начале клипа.
+
+    Тизер нужен, чтобы заинтриговать фрагментом из середины/кульминации.
+    Если он совпадает с началом серии, зритель просто дважды слышит одно и
+    то же — такой хук только портит впечатление, поэтому его не используем.
+    """
+    rel = clip.get("hook_time_rel")
+    if rel is None:
+        return
+    try:
+        rel = float(rel)
+    except (TypeError, ValueError):
+        return
+    if rel >= HOOK_MIN_OFFSET_SEC:
+        return
+
+    clip["hook_time"] = None
+    clip["hook_time_rel"] = None
+    clip["hook_dur"] = 0.0
+    dbg = clip.setdefault("_debug", {})
+    dbg.update({
+        "hook_source": None,
+        "hook_text": "",
+        "hook_dropped": "clip_start",
+    })
+
+
 def _normalize_coverage(clips: list, segments: list) -> list:
     """Делает главы непрерывными: без дыр и перекрытий, от начала до конца.
 
@@ -1322,6 +1353,8 @@ def split_into_clips(transcript: dict) -> list:
         _snap_clip_edges(c, word_to_seg, word_times)
     for c in clips:
         _snap_hook_edges(c, word_times)
+    for c in clips:
+        _drop_leading_hook(c)
 
     signature = split_signature()
     for c in clips:
