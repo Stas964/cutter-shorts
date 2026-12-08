@@ -26,7 +26,7 @@ from core.config import Settings
 from core import STT as stt_mod
 from core import LLM as llm_mod
 from core.render import render_clip, MUSIC_EXT
-from core.cover import generate_cover, palette_for
+from core.cover import generate_cover, palette_for, gradient_angle_for
 
 
 ROOT = Path(__file__).parent
@@ -678,12 +678,13 @@ async def step_render(video_path: Path):
     )
     cover_seed = (settings.cover_seed or "").strip() or STATE.project_slug
     cover_colors = palette_for(cover_seed) if settings.cover_enabled else None
+    cover_angle = gradient_angle_for(cover_seed) if settings.cover_enabled else 32.0
     if settings.cover_enabled:
         for old in STATE.project_dir.glob("cover_*.png"):
             old.unlink()
         STATE.log_line(
             f"Cover: first frame, title=\"{cover_title}\", "
-            f"gradient={cover_colors[0]}->{cover_colors[1]}"
+            f"gradient={cover_colors[0]}->{cover_colors[1]} angle={cover_angle:.0f}"
         )
     part_no = 0
     render_total = sum(
@@ -775,6 +776,7 @@ async def step_render(video_path: Path):
                         cover_path, settings.width, settings.height,
                         cover_title, part_text, cover_colors,
                         font_name=settings.cover_font or settings.subs_font,
+                        angle=cover_angle,
                     )
                 except Exception as e:
                     STATE.log_line(f"  Cover ERROR: {type(e).__name__}: {e}")

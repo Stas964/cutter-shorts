@@ -60,15 +60,32 @@ def _font_path(name: str) -> Path | None:
 
 
 def palette_for(seed: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
-    """Возвращает пару цветов градиента, стабильную для одного сида."""
+    """Возвращает пару цветов градиента, стабильную для одного сида.
+
+    Оттенки разнесены заметно (примерно на треть круга), а верхний цвет
+    намеренно тёмный: так белый заголовок читается, а градиент не выглядит
+    однотонным пятном.
+    """
     rng = random.Random(f"cover-gradient::{seed}")
     h1 = rng.random()
-    h2 = (h1 + rng.uniform(0.06, 0.20)) % 1.0
-    s1 = rng.uniform(0.68, 0.92)
-    s2 = rng.uniform(0.60, 0.85)
-    v1 = rng.uniform(0.32, 0.48)
-    v2 = rng.uniform(0.58, 0.76)
+    direction = rng.choice((-1.0, 1.0))
+    h2 = (h1 + direction * rng.uniform(0.22, 0.48)) % 1.0
+    s1 = rng.uniform(0.62, 0.95)
+    s2 = rng.uniform(0.62, 0.95)
+    v1 = rng.uniform(0.14, 0.32)
+    v2 = rng.uniform(0.62, 0.92)
     return _rgb(colorsys.hsv_to_rgb(h1, s1, v1)), _rgb(colorsys.hsv_to_rgb(h2, s2, v2))
+
+
+def gradient_angle_for(seed: str) -> float:
+    """Направление градиента, стабильное для одного сида.
+
+    Разные серии получают разный свет: диагональ в одном из четырёх
+    направлений, без строго горизонтальных/вертикальных заливок.
+    """
+    rng = random.Random(f"cover-angle::{seed}")
+    return round(rng.uniform(15.0, 75.0) + 90.0 * rng.randrange(4), 1)
+
 
 
 def _rgb(rgb: tuple[float, float, float]) -> tuple[int, int, int]:
@@ -152,9 +169,9 @@ def _draw_line(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str,
 
 def generate_cover(dest: Path, width: int, height: int, title: str, part: str,
                    colors: tuple[tuple[int, int, int], tuple[int, int, int]],
-                   font_name: str = "") -> Path:
+                   font_name: str = "", angle: float = 32.0) -> Path:
     """Рисует PNG-обложку и сохраняет в dest."""
-    img = _gradient(width, height, colors[0], colors[1])
+    img = _gradient(width, height, colors[0], colors[1], angle=angle)
     draw = ImageDraw.Draw(img, "RGBA")
     font_file = _font_path(font_name)
     max_w = int(width * 0.86)
