@@ -168,8 +168,8 @@ def _draw_line(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str,
 
 
 def _draw_topic(draw: ImageDraw.ImageDraw, text: str, font_file: Path | None,
-                width: int) -> None:
-    """Небольшая плашка с темой ролика в левом верхнем углу.
+                width: int, bottom: float) -> None:
+    """Плашка с темой ролика прямо над заголовком, по центру.
 
     Это служебная подпись для тех, кто проверяет канал (например, «Reddit»),
     поэтому она ненавязчивая и не мешает заголовку.
@@ -188,12 +188,13 @@ def _draw_topic(draw: ImageDraw.ImageDraw, text: str, font_file: Path | None,
     tw = draw.textlength(text, font=font)
     pad_x = int(size * 0.80)
     pad_y = int(size * 0.45)
-    margin = int(width * 0.05)
-    x0, y0 = margin, margin
-    x1 = x0 + tw + 2 * pad_x
-    y1 = y0 + size + 2 * pad_y
+    badge_h = size + 2 * pad_y
+    x0 = (width - tw) / 2 - pad_x
+    x1 = (width + tw) / 2 + pad_x
+    y1 = bottom
+    y0 = y1 - badge_h
     draw.rounded_rectangle(
-        (x0, y0, x1, y1), radius=(y1 - y0) / 2, fill=(255, 255, 255, 205),
+        (x0, y0, x1, y1), radius=badge_h / 2, fill=(255, 255, 255, 205),
     )
     draw.text(
         ((x0 + x1) / 2, (y0 + y1) / 2), text, font=font,
@@ -210,8 +211,6 @@ def generate_cover(dest: Path, width: int, height: int, title: str, part: str,
     draw = ImageDraw.Draw(img, "RGBA")
     font_file = _font_path(font_name)
     max_w = int(width * 0.86)
-
-    _draw_topic(draw, topic, font_file, width)
 
     title = (title or "").strip()
     part = (part or "").strip()
@@ -239,6 +238,10 @@ def generate_cover(dest: Path, width: int, height: int, title: str, part: str,
     total_h = title_h + part_h + (2 * gap + divider_h if divider_h else 0)
     y = height * 0.44 - total_h / 2
     y = max(y, height * 0.12)
+
+    # Плашка темы стоит вплотную над заголовком, с небольшим отступом.
+    _draw_topic(draw, topic, font_file, width,
+                bottom=y - int(height * 0.020))
 
     if title_lines:
         for i, line in enumerate(title_lines):
