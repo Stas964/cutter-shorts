@@ -159,13 +159,13 @@ def _clips_cache_ok(cached) -> bool:
             return False
         # Кэши до смысловой нарезки содержали дыры между главами и короткие
         # обрывки — пересобираем их по новой логике.
-        if c.get("split_version") != llm_mod.CLIP_SPLIT_VERSION:
+        if c.get("split_version") != llm_mod.split_signature():
             return False
         dbg = c.get("_debug")
         if not isinstance(dbg, dict) or "hook_source" not in dbg:
             return False
         # Старые кэши могли содержать клип на 15+ минут (последний тянулся до
-        # конца видео). Такие клипы должны быть пересобраны на серии ≤3 минут.
+        # конца видео). Такие клипы пересобираются на серии ≤ CLIP_MAX_SEC.
         if float(c.get("duration") or 0) > llm_mod.MAX_CLIP_SEC + 0.5:
             return False
     return True
@@ -417,6 +417,22 @@ def _apply_llm_env(env: dict[str, str]) -> None:
     llm_mod.LLM_API_KEY = env.get("LLM_API_KEY", "lm-studio")
     llm_mod.LLM_MODEL = env.get("LLM_MODEL", "local-model")
     llm_mod.REQUEST_TIMEOUT = int(env.get("LLM_TIMEOUT", "600"))
+
+    # Длина серии: секунды исходного видео (до VOICE_SPEED). Пустое/битое
+    # значение оставляет дефолт из core/LLM.py.
+    def _clip_sec(key: str, current: float) -> float:
+        value = _env_opt_float(env, key)
+        return float(value) if value is not None and value > 0 else current
+
+    llm_mod.MIN_CLIP_SEC = _clip_sec("CLIP_MIN_SEC", llm_mod.MIN_CLIP_SEC)
+    llm_mod.TARGET_CLIP_MIN_SEC = _clip_sec(
+        "CLIP_TARGET_MIN_SEC", llm_mod.TARGET_CLIP_MIN_SEC,
+    )
+    llm_mod.TARGET_CLIP_MAX_SEC = _clip_sec(
+        "CLIP_TARGET_MAX_SEC", llm_mod.TARGET_CLIP_MAX_SEC,
+    )
+    llm_mod.MAX_CLIP_SEC = _clip_sec("CLIP_MAX_SEC", llm_mod.MAX_CLIP_SEC)
+
     llm_mod._client = None
 
 

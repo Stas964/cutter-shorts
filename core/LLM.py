@@ -19,12 +19,17 @@ TEMPERATURE = 0.2
 REQUEST_TIMEOUT = 600
 MAX_TOKENS = 6000
 
-MAX_CLIP_SEC = 180.0      # Максимальная длина клипа (3 минуты)
-MIN_CLIP_SEC = 60.0       # Ниже этого эпизод считается слишком коротким (30с — мало)
+# Длина серии задаётся в секундах ИСХОДНОГО видео (до ускорения VOICE_SPEED).
+# Значения можно переопределить в .env: CLIP_MIN_SEC, CLIP_TARGET_MIN_SEC,
+# CLIP_TARGET_MAX_SEC, CLIP_MAX_SEC.
+MAX_CLIP_SEC = 370.0        # Максимальная длина клипа (6 минут исходника)
+MIN_CLIP_SEC = 240.0        # Ниже этого эпизод склеивается с соседями
+TARGET_CLIP_MIN_SEC = 290.0  # Целевой диапазон длины серии
+TARGET_CLIP_MAX_SEC = 330.0
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
-CLIP_SPLIT_VERSION = 6    # v6: умный фолбэк хука — реальный вопрос/фраза, а не обрывок
+CLIP_SPLIT_VERSION = 8    # v8: монотонная склейка без зацикливания
 
 # Слова, с которых начинается вопрос (для поиска хука без «?»).
 _QUESTION_WORDS = {
@@ -64,9 +69,10 @@ RULES:
    - Split at natural story beats: a reveal, a betrayal, a confrontation, a twist,
      a decision, a turning point.
    - Each chapter must be one self-contained episode with its own mini-arc.
-   - Target 90-180 seconds of speech per episode. Add up the durations shown
-     next to segments; do not make an episode much longer or shorter.
-   - Never make an episode shorter than ~60 seconds; 20-30 second fragments are too short.
+   - Target <<TARGET_MIN>>-<<TARGET_MAX>> seconds of speech per episode. Add up
+     the durations shown next to segments; do not make an episode much longer
+     or shorter.
+   - Never make an episode shorter than ~<<MIN_SEC>> seconds; short fragments are not episodes.
    - Never cut in the middle of a scene, argument or explanation.
    - The END of each episode must be a cliffhanger: a shocking line, a reveal,
      an accusation, a threat or an unanswered question. Make the viewer need the next one.
@@ -144,8 +150,27 @@ def _call_llm_text(system_prompt: str, user_prompt: str, *,
     return resp.choices[0].message.content
 
 
+def split_signature() -> str:
+    """Ключ кэша нарезки: версия логики + текущие лимиты длины."""
+    return (
+        f"{CLIP_SPLIT_VERSION}:"
+        f"{MIN_CLIP_SEC:.0f}:{TARGET_CLIP_MIN_SEC:.0f}:"
+        f"{TARGET_CLIP_MAX_SEC:.0f}:{MAX_CLIP_SEC:.0f}"
+    )
+
+
+def _system_prompt() -> str:
+    """Подставляет актуальные лимиты длины в системный промпт."""
+    return (
+        _SYSTEM_PROMPT
+        .replace("<<TARGET_MIN>>", str(int(TARGET_CLIP_MIN_SEC)))
+        .replace("<<TARGET_MAX>>", str(int(TARGET_CLIP_MAX_SEC)))
+        .replace("<<MIN_SEC>>", str(int(MIN_CLIP_SEC)))
+    )
+
+
 def _call_llm(user_prompt: str) -> str:
-    return _call_llm_text(_SYSTEM_PROMPT, user_prompt)
+    return _call_llm_text(_system_prompt(), user_prompt)
 
 
 _TITLE_SYSTEM_PROMPT = """\
@@ -772,74 +797,60 @@ def _merge_short_clips(clips: list, segments: list, flat_text: str,
                        word_times: list[tuple[float, float]]) -> list:
     """Склеивает эпизоды короче MIN_CLIP_SEC с соседями.
 
-    Короткий 20-40-секундный обрывок — это не серия. Сначала пробуем
-    присоединить его к предыдущей главе, затем к следующей. Если обе
-    склейки выходят за MAX_CLIP_SEC, забираем у соседа несколько сегментов,
-    чтобы дотянуть до минимума.
+    Склейка идёт только целыми главами и только вперёд. Число клипов при
+    этом строго уменьшается, поэтому нет бесконечного перекидывания
+    сегментов между двумя короткими соседями.
     """
-    changed = True
-    while changed and len(clips) > 1:
-        changed = False
-        for i, c in enumerate(clips):
-            if float(c.get("duration") or 0.0) >= MIN_CLIP_SEC - 0.5:
-                continue
+    if len(clips) <= 1:
+        for c in clips:
+            _ensure_hook(c, segments, flat_text, word_times)
+        return clips
 
-            duration = float(c["duration"])
-            prev = clips[i - 1] if i > 0 else None
-            nxt = clips[i + 1] if i + 1 < len(clips) else None
+    merged: list = []
+    cur = None
+    for c in clips:
+        if cur is None:
+            cur = c
+            continue
+        if float(cur.get("duration") or 0.0) < MIN_CLIP_SEC - 0.5:
+            # Короткая глава забирает следующую целиком.
+            cur["end_seg"] = c["end_seg"]
+            _recompute_clip_times(cur, segments)
+        else:
+            merged.append(cur)
+            cur = c
 
-            if prev is not None and prev["duration"] + duration <= MAX_CLIP_SEC + 0.5:
-                prev["end_seg"] = c["end_seg"]
-                _recompute_clip_times(prev, segments)
-                _ensure_hook(prev, segments, flat_text, word_times)
-                clips.pop(i)
-                changed = True
-                break
+    if cur is not None:
+        merged.append(cur)
 
-            if nxt is not None and duration + nxt["duration"] <= MAX_CLIP_SEC + 0.5:
-                c["end_seg"] = nxt["end_seg"]
-                _recompute_clip_times(c, segments)
-                _ensure_hook(c, segments, flat_text, word_times)
-                clips.pop(i + 1)
-                changed = True
-                break
+    # Последняя глава не смогла дотянуть вперёд — присоединяем её к предыдущей.
+    if len(merged) > 1 and \
+            float(merged[-1].get("duration") or 0.0) < MIN_CLIP_SEC - 0.5:
+        last = merged.pop()
+        merged[-1]["end_seg"] = last["end_seg"]
+        _recompute_clip_times(merged[-1], segments)
 
-            # Не влезает целиком — забираем сегменты у следующей главы.
-            if nxt is not None:
-                a, b = int(c["end_seg"]), int(nxt["end_seg"])
-                new_end = a
-                for j in range(a + 1, b):
-                    new_end = j
-                    if float(segments[j]["end"]) - float(c["start"]) >= MIN_CLIP_SEC:
-                        break
-                if new_end > a:
-                    c["end_seg"] = new_end
-                    _recompute_clip_times(c, segments)
-                    nxt["start_seg"] = new_end + 1
-                    _recompute_clip_times(nxt, segments)
-                    _ensure_hook(c, segments, flat_text, word_times)
-                    _ensure_hook(nxt, segments, flat_text, word_times)
-                    changed = True
-                    break
+    for c in merged:
+        _ensure_hook(c, segments, flat_text, word_times)
+    return merged
 
-            # Последняя глава: дотягиваем до минимума за счёт предыдущей.
-            if prev is not None:
-                a, cs = int(prev["start_seg"]), int(c["start_seg"])
-                new_start = cs
-                for j in range(cs - 1, a, -1):
-                    new_start = j
-                    if float(c["end"]) - float(segments[j]["start"]) >= MIN_CLIP_SEC:
-                        break
-                if new_start < cs:
-                    c["start_seg"] = new_start
-                    prev["end_seg"] = new_start - 1
-                    _recompute_clip_times(c, segments)
-                    _recompute_clip_times(prev, segments)
-                    _ensure_hook(c, segments, flat_text, word_times)
-                    _ensure_hook(prev, segments, flat_text, word_times)
-                    changed = True
-                    break
-    return clips
+
+def _choose_split_parts(remaining: float, target: float,
+                        min_sec: float, max_sec: float) -> int | None:
+    """Число частей, при котором каждая часть близка к target.
+
+    Возвращает None, если разбить главу так, чтобы все части попали в
+    диапазон [min_sec, max_sec], невозможно. Тогда лучше оставить одну
+    длинную серию, чем создать несколько огрызков.
+    """
+    if remaining <= 0 or min_sec <= 0 or max_sec < min_sec or target <= 0:
+        return None
+    lo = max(2, math.ceil(remaining / max_sec))
+    hi = int(remaining // min_sec)
+    if hi < lo:
+        return None
+    want = max(2, round(remaining / target))
+    return min(max(want, lo), hi)
 
 
 def _split_long_clips(clips: list, segments: list, flat_text: str,
@@ -847,8 +858,8 @@ def _split_long_clips(clips: list, segments: list, flat_text: str,
     """Делит главы длиннее MAX_CLIP_SEC на несколько серий.
 
     Это страховка поверх смысловой нарезки LLM: даже если модель вернула одну
-    главу на 15 минут, зритель получит несколько эпизодов по ≤3 минуты, а
-    содержание не потеряется. Каждая дополнительная часть получает свой хук —
+    очень длинную главу, зритель получит несколько эпизодов по ≤ MAX_CLIP_SEC,
+    а содержание не потеряется. Каждая дополнительная часть получает свой хук —
     последние слова этой части (клиффхэнгер).
     """
     out: list = []
@@ -867,12 +878,20 @@ def _split_long_clips(clips: list, segments: list, flat_text: str,
             if remaining <= MAX_CLIP_SEC:
                 cut = end_idx
             else:
-                # Считаем число частей по текущему остатку, а не по исходной
-                # длине: иначе короткие «естественные» куски оставляют хвост
-                # длиннее MAX_CLIP_SEC.
-                parts_left = max(2, math.ceil(remaining / MAX_CLIP_SEC))
-                aim = remaining / parts_left
-                cut = _pick_split_end(segments, cur, end_idx, min(MAX_CLIP_SEC, aim))
+                # Делим на части по целевому диапазону, а не по максимуму:
+                # иначе серии выходят ближе к MAX_CLIP_SEC, чем к цели.
+                target_sec = (TARGET_CLIP_MIN_SEC + TARGET_CLIP_MAX_SEC) / 2.0
+                parts = _choose_split_parts(
+                    remaining, target_sec, MIN_CLIP_SEC, MAX_CLIP_SEC,
+                )
+                if parts is None:
+                    # Валидного разбиения нет — не плодим огрызки.
+                    cut = end_idx
+                else:
+                    aim = remaining / parts
+                    cut = _pick_split_end(
+                        segments, cur, end_idx, min(MAX_CLIP_SEC, aim),
+                    )
             if cut < cur:
                 cut = cur
             bounds.append((cur, cut))
@@ -1049,13 +1068,14 @@ def split_into_clips(transcript: dict) -> list:
     flat_text, word_to_seg, word_times = _build_flat_text(segments)
 
     total_sec = float(segments[-1]["end"]) - float(segments[0]["start"])
-    est_lo = max(1, round(total_sec / MAX_CLIP_SEC))
-    est_hi = max(est_lo + 1, round(total_sec / 90))
+    est_lo = max(1, math.ceil(total_sec / MAX_CLIP_SEC))
+    est_hi = max(est_lo, math.ceil(total_sec / TARGET_CLIP_MIN_SEC))
 
     user_prompt = (
         f"Transcript duration: {_fmt_ts(total_sec)}.\n"
-        f"Target: {est_lo}-{est_hi} episodes, 90-180 seconds each."
-        f" (Never shorter than ~60 seconds.)\n\n"
+        f"Target: {est_lo}-{est_hi} episodes, "
+        f"{int(TARGET_CLIP_MIN_SEC)}-{int(TARGET_CLIP_MAX_SEC)} seconds each."
+        f" (Never shorter than ~{int(MIN_CLIP_SEC)} seconds.)\n\n"
         f"Here is the transcript with segment numbers and timecodes:\n"
         f"{_format_segments(segments)}\n\n"
         f"Cut this story into a bingeable series using the Cold Open technique. "
@@ -1295,8 +1315,6 @@ def split_into_clips(transcript: dict) -> list:
         _ensure_hook(c, segments, flat_text, word_times)
     clips = _merge_short_clips(clips, segments, flat_text, word_times)
     clips = _split_long_clips(clips, segments, flat_text, word_times)
-    # После деления мог остаться короткий хвост — склеиваем его обратно.
-    clips = _merge_short_clips(clips, segments, flat_text, word_times)
 
     # Все финальные разрезы — в середине паузы между словами, а не на краю
     # слова: и границы клипов, и границы хука.
@@ -1305,7 +1323,8 @@ def split_into_clips(transcript: dict) -> list:
     for c in clips:
         _snap_hook_edges(c, word_times)
 
+    signature = split_signature()
     for c in clips:
-        c["split_version"] = CLIP_SPLIT_VERSION
+        c["split_version"] = signature
 
     return clips
