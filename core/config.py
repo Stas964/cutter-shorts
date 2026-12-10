@@ -51,7 +51,6 @@ class Settings:
     cover_topic: str = ""  # подпись темы на обложке, напр. "Reddit"
     cover_part_template: str = "Часть {n}"
     cover_font: str = ""  # пусто = SUBS_FONT
-    cover_seed: str = ""  # пусто = slug проекта
 
     # Отдельный, более агрессивный стиль для субтитров хука.
     hook_subs_font: str = ""

@@ -15,7 +15,6 @@ from .music import classify_music_mood
 log = logging.getLogger("cutter_shorts.render")
 
 GRADES = {"none": "", "vivid": "eq=contrast=1.06:saturation=1.20"}
-GRADIENT_PALETTES = [("0x0f2027", "0x2c5364")]
 MUSIC_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 # Синхронно с core.LLM.HOOK_MIN_OFFSET_SEC: хук, который начинается в самом

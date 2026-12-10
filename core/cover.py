@@ -1,15 +1,12 @@
-"""Обложка ролика: один градиент на серию + название и номер части.
+"""Обложка ролика: подписи (тема, название, номер части) прямо на первом кадре.
 
 Обложка занимает ровно первый кадр (не добавляет длительности и не сдвигает
-аудио/субтитры). Градиент детерминированно выбирается по сиду проекта, поэтому
-все части одной серии получают одинаковый фон.
+аудио/субтитры). Фон не рисуется: PNG прозрачный, поэтому виден сам кадр
+видео, а поверх остаются только текст и плашка темы.
 """
 
 from __future__ import annotations
 
-import colorsys
-import math
-import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -57,63 +54,6 @@ def _font_path(name: str) -> Path | None:
             if p.is_file():
                 return p
     return None
-
-
-def palette_for(seed: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
-    """Возвращает пару цветов градиента, стабильную для одного сида.
-
-    Оттенки разнесены заметно (примерно на треть круга), а верхний цвет
-    намеренно тёмный: так белый заголовок читается, а градиент не выглядит
-    однотонным пятном.
-    """
-    rng = random.Random(f"cover-gradient::{seed}")
-    h1 = rng.random()
-    direction = rng.choice((-1.0, 1.0))
-    h2 = (h1 + direction * rng.uniform(0.22, 0.48)) % 1.0
-    s1 = rng.uniform(0.62, 0.95)
-    s2 = rng.uniform(0.62, 0.95)
-    v1 = rng.uniform(0.14, 0.32)
-    v2 = rng.uniform(0.62, 0.92)
-    return _rgb(colorsys.hsv_to_rgb(h1, s1, v1)), _rgb(colorsys.hsv_to_rgb(h2, s2, v2))
-
-
-def gradient_angle_for(seed: str) -> float:
-    """Направление градиента, стабильное для одного сида.
-
-    Разные серии получают разный свет: диагональ в одном из четырёх
-    направлений, без строго горизонтальных/вертикальных заливок.
-    """
-    rng = random.Random(f"cover-angle::{seed}")
-    return round(rng.uniform(15.0, 75.0) + 90.0 * rng.randrange(4), 1)
-
-
-
-def _rgb(rgb: tuple[float, float, float]) -> tuple[int, int, int]:
-    return tuple(max(0, min(255, round(c * 255))) for c in rgb)  # type: ignore[return-value]
-
-
-def _gradient(width: int, height: int,
-              c1: tuple[int, int, int], c2: tuple[int, int, int],
-              angle: float = 32.0) -> Image.Image:
-    """Диагональный градиент: считаем маленький и растягиваем (быстро и гладко)."""
-    sw, sh = 96, 170
-    small = Image.new("RGB", (sw, sh))
-    px = small.load()
-    a = math.radians(angle)
-    ca, sa = math.cos(a), math.sin(a)
-    proj = [x * ca + y * sa for x, y in ((0, 0), (sw - 1, 0), (0, sh - 1), (sw - 1, sh - 1))]
-    lo, hi = min(proj), max(proj)
-    span = (hi - lo) or 1.0
-    for y in range(sh):
-        for x in range(sw):
-            t = ((x * ca + y * sa) - lo) / span
-            t = max(0.0, min(1.0, t))
-            px[x, y] = (
-                round(c1[0] + (c2[0] - c1[0]) * t),
-                round(c1[1] + (c2[1] - c1[1]) * t),
-                round(c1[2] + (c2[2] - c1[2]) * t),
-            )
-    return small.resize((width, height), Image.Resampling.BICUBIC)
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str,
@@ -203,11 +143,9 @@ def _draw_topic(draw: ImageDraw.ImageDraw, text: str, font_file: Path | None,
 
 
 def generate_cover(dest: Path, width: int, height: int, title: str, part: str,
-                   colors: tuple[tuple[int, int, int], tuple[int, int, int]],
-                   font_name: str = "", angle: float = 32.0,
-                   topic: str = "") -> Path:
-    """Рисует PNG-обложку и сохраняет в dest."""
-    img = _gradient(width, height, colors[0], colors[1], angle=angle)
+                   font_name: str = "", topic: str = "") -> Path:
+    """Рисует PNG-обложку (прозрачный фон) и сохраняет в dest."""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img, "RGBA")
     font_file = _font_path(font_name)
     max_w = int(width * 0.86)

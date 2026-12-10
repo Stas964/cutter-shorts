@@ -26,7 +26,7 @@ from core.config import Settings
 from core import STT as stt_mod
 from core import LLM as llm_mod
 from core.render import render_clip, MUSIC_EXT
-from core.cover import generate_cover, palette_for, gradient_angle_for
+from core.cover import generate_cover
 
 
 ROOT = Path(__file__).parent
@@ -328,7 +328,6 @@ def build_settings() -> Settings:
         cover_part_template=env.get("COVER_PART_TEMPLATE", "Часть {n}").strip()
         or "Часть {n}",
         cover_font=env.get("COVER_FONT", "").strip(),
-        cover_seed=env.get("COVER_SEED", "").strip(),
     )
 
 
@@ -677,16 +676,12 @@ async def step_render(video_path: Path):
         or str(project_meta.get("title") or "").strip()
         or Path(video_path.name).stem
     )
-    cover_seed = (settings.cover_seed or "").strip() or STATE.project_slug
-    cover_colors = palette_for(cover_seed) if settings.cover_enabled else None
-    cover_angle = gradient_angle_for(cover_seed) if settings.cover_enabled else 32.0
     if settings.cover_enabled:
         for old in STATE.project_dir.glob("cover_*.png"):
             old.unlink()
         STATE.log_line(
             f"Cover: first frame, title=\"{cover_title}\", "
-            f"topic=\"{settings.cover_topic}\", "
-            f"gradient={cover_colors[0]}->{cover_colors[1]} angle={cover_angle:.0f}"
+            f"topic=\"{settings.cover_topic}\""
         )
     part_no = 0
     render_total = sum(
@@ -772,13 +767,12 @@ async def step_render(video_path: Path):
                        music_track=music_track, cover_path=cover_path,
                        part_text=part_text):
             cover = None
-            if settings.cover_enabled and cover_colors is not None:
+            if settings.cover_enabled:
                 try:
                     cover = generate_cover(
                         cover_path, settings.width, settings.height,
-                        cover_title, part_text, cover_colors,
+                        cover_title, part_text,
                         font_name=settings.cover_font or settings.subs_font,
-                        angle=cover_angle,
                         topic=settings.cover_topic,
                     )
                 except Exception as e:
@@ -972,7 +966,7 @@ async def save_settings(payload: dict):
         "MUSIC_VOLUME", "MUSIC_DUCKING", "MUSIC_DIR", "MUSIC_FILE",
         "COVER_ENABLED", "COVER_TITLE", "COVER_TITLE_LLM",
         "COVER_TITLE_MAX_WORDS", "COVER_TOPIC", "COVER_PART_TEMPLATE",
-        "COVER_FONT", "COVER_SEED",
+        "COVER_FONT",
         "VIDEO_ENCODER", "CRF", "PRESET", "LOUDNESS_LUFS",
         "PARAKEET_MODEL", "PARAKEET_MODEL_DIR",
         "PARAKEET_QUANTIZATION", "PARAKEET_VAD", "PARAKEET_USE_VAD",
