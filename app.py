@@ -444,7 +444,16 @@ async def _ensure_cover_title(clips: list) -> None:
     if (env.get("COVER_TITLE") or "").strip():
         return  # ручное название важнее
     meta = read_project(STATE.project_slug) or {}
-    if str(meta.get("cover_title") or "").strip():
+    existing = str(meta.get("cover_title") or "").strip()
+    old_version = 0
+    try:
+        old_version = int(meta.get("cover_title_version") or 0)
+    except (TypeError, ValueError):
+        old_version = 0
+    if existing and not (
+        meta.get("cover_title_source") == "llm"
+        and old_version < llm_mod.TITLE_PROMPT_VERSION
+    ):
         return  # уже сгенерировано — не меняем при повторных рендерах
     if not _env_bool("COVER_TITLE_LLM", True):
         return
@@ -469,6 +478,7 @@ async def _ensure_cover_title(clips: list) -> None:
         return
     update_project(
         STATE.project_slug, cover_title=title, cover_title_source="llm",
+        cover_title_version=llm_mod.TITLE_PROMPT_VERSION,
     )
     STATE.log_line(f'Cover: series title "{title}"')
 
