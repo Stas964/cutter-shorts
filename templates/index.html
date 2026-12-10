@@ -63,26 +63,37 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 .clip-card .actions .btn { padding: 5px 10px; font-size: 10px; flex: 1; text-align: center; }
 .progress { height: 4px; background: #2a2a30; border-radius: 2px; overflow: hidden; margin-top: 12px; }
 .progress-bar { height: 100%; background: #ff8800; transition: width 0.3s; width: 0%; }
-.sub-preview { background: #000; border-radius: 8px; padding: 30px 20px;
-               margin-top: 14px; position: relative; overflow: hidden;
-               min-height: 220px; display: flex; align-items: center; justify-content: center; }
-.sub-preview .frame {
-  width: 160px; aspect-ratio: 9/16; border-radius: 6px;
-  background: linear-gradient(180deg, #1a1a24 0%, #0a0a10 100%);
-  position: relative; overflow: hidden;
-}
-.sub-preview .frame .cap {
+#panel-edit { display: flex; overflow: hidden; padding: 20px 24px; }
+#panel-edit.hidden { display: none; }
+.edit-layout { display: flex; gap: 20px; width: 100%; min-height: 0; }
+.edit-left { flex: 1; min-width: 0; overflow-y: auto; padding-right: 8px; }
+.edit-right { width: 380px; flex-shrink: 0; display: flex; flex-direction: column;
+              gap: 14px; min-height: 0; }
+.edit-right .section { margin-bottom: 0; }
+.preview-section { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.preview-body { flex: 1; min-height: 0; display: flex; align-items: center;
+                justify-content: center; }
+.phone { position: relative; height: 100%; aspect-ratio: 9/16; max-width: 100%;
+         background: linear-gradient(180deg, #1a1a24 0%, #0a0a10 100%);
+         border: 1px solid #2a2a30; border-radius: 10px; overflow: hidden; }
+.phone video { position: absolute; inset: 0; width: 100%; height: 100%;
+               object-fit: cover; background: #000; }
+.phone .cap {
   position: absolute; left: 0; right: 0; text-align: center;
-  transform: translateY(-50%);
-  line-height: 1.1;
-  padding: 0 6px;
-  font-weight: bold;
-  text-shadow: 0 0 4px #000, 0 0 4px #000;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.05; font-weight: bold; padding: 0 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  paint-order: stroke fill; pointer-events: none;
 }
-.sub-preview .frame .cap .hl { color: #ffff00; }
+.log-section { flex: 0 0 auto; }
+.log-section .log { height: 240px; }
+@media (max-width: 1150px) {
+  #panel-edit { flex-direction: column; overflow-y: auto; }
+  .edit-layout { flex-direction: column; }
+  .edit-left { overflow: visible; padding-right: 0; }
+  .edit-right { width: 100%; }
+  .preview-body { flex: 0 0 auto; }
+  .phone { height: 420px; }
+}
 .project-card { background: #18181c; border: 1px solid #2a2a30; border-radius: 8px;
                 padding: 18px; margin-bottom: 14px; }
 .project-header .title { font-size: 16px; font-weight: 700; margin-bottom: 6px; color: #fff; }
@@ -125,6 +136,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   </div>
 
   <div class="panel" id="panel-edit">
+    <div class="edit-layout">
+      <div class="edit-left">
 
     <div class="section">
       <h3>Video and Project</h3>
@@ -181,15 +194,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <input type="number" id="SUBS_OUTLINE" min="0" max="20">
         <label>SUBS_SHADOW</label>
         <input type="number" id="SUBS_SHADOW" min="0" max="20">
+        <label>SUBS_BASE_COLOR</label>
+        <input type="text" id="SUBS_BASE_COLOR" placeholder="&amp;H00FFFFFF">
+        <label>SUBS_HIGHLIGHT_COLOR</label>
+        <input type="text" id="SUBS_HIGHLIGHT_COLOR" placeholder="&amp;H0000FFFF">
       </div>
       <div class="hint">Эти настройки общие для основной истории и хука: хук использует тот же шрифт, размер, цвета, обводку и анимацию, но показывается по центру и с усиленным появлением.</div>
-      <div class="sub-preview">
-        <div class="frame" id="subFrame">
-          <div class="cap" id="subCap">
-            <span>sample</span> <span class="hl">highlighted</span> <span>word</span>
-          </div>
-        </div>
-      </div>
     </div>
 
     <div class="section">
@@ -277,12 +287,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     </div>
 
     <div class="section">
-      <h3>Log</h3>
-      <div class="progress"><div class="progress-bar" id="progress"></div></div>
-      <div class="log" id="log">Ready.</div>
-    </div>
-
-    <div class="section">
       <h3>Clips <span id="projectLabel" style="color:#ff8800;font-size:11px"></span></h3>
       <div style="display:flex;gap:8px;margin-bottom:12px">
         <button class="btn" id="btnRefreshClips">Refresh</button>
@@ -290,6 +294,32 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       </div>
       <div class="clips" id="clips"></div>
     </div>
+
+      </div><!-- /edit-left -->
+
+      <aside class="edit-right">
+        <div class="section preview-section">
+          <h3>Preview</h3>
+          <div class="preview-body">
+            <div class="phone" id="subFrame">
+              <video id="previewVideo" controls playsinline preload="metadata" style="display:none"></video>
+              <div class="cap" id="subCap">
+                <span>sample</span> <span class="hl" id="subHl">highlighted</span> <span>word</span>
+              </div>
+            </div>
+          </div>
+          <select id="previewClipSelect" style="margin-top:10px;display:none"></select>
+          <div class="hint">Превью субтитров: шрифт, размер, позиция, цвета, обводка и тень. Положение сдвигается по SUBS_MARGIN_V; анимация видна только в готовом ролике.</div>
+        </div>
+
+        <div class="section log-section">
+          <h3>Log</h3>
+          <div class="progress"><div class="progress-bar" id="progress"></div></div>
+          <div class="log" id="log">Ready.</div>
+        </div>
+      </aside>
+
+    </div><!-- /edit-layout -->
 
   </div>
 
@@ -307,7 +337,7 @@ const envKeys = [
   "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE","CLIP_COUNT",
   "WITH_SUBTITLES","SUBS_FONT",
   "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE","SUBS_ANIMATION",
-  "SUBS_OUTLINE","SUBS_SHADOW",
+  "SUBS_OUTLINE","SUBS_SHADOW","SUBS_BASE_COLOR","SUBS_HIGHLIGHT_COLOR",
   "MUSIC_VOLUME","MUSIC_DUCKING","MUSIC_DIR","MUSIC_FILE",
   "COVER_ENABLED","COVER_TITLE","COVER_TITLE_LLM","COVER_TITLE_MAX_WORDS",
   "COVER_TOPIC","COVER_PART_TEMPLATE","COVER_FONT",
@@ -319,6 +349,7 @@ const envKeys = [
 let _es = null;
 let _lastLogLen = 0;
 let _lastProject = "";
+let _previewItems = [];
 
 /* ---------- tabs ---------- */
 document.querySelectorAll(".tab").forEach(t => {
@@ -330,14 +361,25 @@ document.querySelectorAll(".tab").forEach(t => {
     $("panel-edit").classList.toggle("hidden", tab !== "edit");
     $("panel-library").classList.toggle("hidden", tab !== "library");
     if (tab === "library") loadLibrary();
+    else whenLoaded(updateSubPreview);
   };
 });
 
 /* ---------- subtitle preview ---------- */
+// ASS-цвета заданы как &HAABBGGRR — переводим в CSS #RRGGBB.
+function assColorToCss(value, fallback) {
+  const m = String(value || "").trim().match(/^&H(?:[0-9A-Fa-f]{2})?([0-9A-Fa-f]{6})$/);
+  if (!m) return fallback;
+  const bgr = m[1];
+  return "#" + bgr.slice(4, 6) + bgr.slice(2, 4) + bgr.slice(0, 2);
+}
+
 function updateSubPreview() {
   const font = $("SUBS_FONT").value || "Arial";
   const size = parseInt($("SUBS_FONT_SIZE").value) || 64;
   const margin = parseInt($("SUBS_MARGIN_V").value) || 200;
+  const outline = parseInt($("SUBS_OUTLINE").value) || 0;
+  const shadow = parseInt($("SUBS_SHADOW").value) || 0;
   const enabled = $("WITH_SUBTITLES").value === "true";
 
   const frame = $("subFrame");
@@ -346,16 +388,26 @@ function updateSubPreview() {
   cap.style.display = "block";
 
   const frameH = frame.clientHeight || 284;
-  const scaledSize = Math.max(6, size * frameH / 1920);
-  const scaledMargin = margin * frameH / 1920;
-  const y = frameH - scaledMargin - scaledSize * 0.6;
+  const scale = frameH / 1920;
+  const scaledSize = Math.max(6, size * scale);
+  const scaledMargin = margin * scale;
 
   cap.style.fontFamily = font;
   cap.style.fontSize = scaledSize + "px";
-  cap.style.top = y + "px";
+  cap.style.bottom = scaledMargin + "px";
+  const val = (id, fallback) => { const el = $(id); return el ? el.value : fallback; };
+  cap.style.color = assColorToCss(val("SUBS_BASE_COLOR", ""), "#ffffff");
+  $("subHl").style.color = assColorToCss(val("SUBS_HIGHLIGHT_COLOR", ""), "#ffff00");
+  cap.style.webkitTextStroke = outline > 0
+    ? `${Math.max(0.4, outline * scale)}px #000000`
+    : "0";
+  cap.style.textShadow = shadow > 0
+    ? `${Math.max(0.5, shadow * scale)}px ${Math.max(0.5, shadow * scale)}px 0 rgba(0,0,0,.55)`
+    : "none";
 }
 
-["SUBS_FONT","SUBS_FONT_SIZE","SUBS_MARGIN_V","WITH_SUBTITLES","SUBS_MAX_WORDS_PER_LINE"].forEach(id => {
+["SUBS_FONT","SUBS_FONT_SIZE","SUBS_MARGIN_V","WITH_SUBTITLES","SUBS_MAX_WORDS_PER_LINE",
+ "SUBS_OUTLINE","SUBS_SHADOW","SUBS_BASE_COLOR","SUBS_HIGHLIGHT_COLOR"].forEach(id => {
   const el = $(id);
   if (el) {
     el.addEventListener("input", updateSubPreview);
@@ -582,11 +634,52 @@ $("btnStop").onclick = async () => {
 };
 
 /* ---------- clips (editing tab) ---------- */
+function setPreviewVideo(index) {
+  const v = $("previewVideo");
+  const sel = $("previewClipSelect");
+  const item = index >= 0 ? _previewItems[index] : null;
+  if (!item) {
+    v.style.display = "none";
+    v.removeAttribute("src");
+    v.load();
+    sel.style.display = "none";
+    return;
+  }
+  v.style.display = "block";
+  if (v.getAttribute("src") !== item.url) {
+    v.src = item.url;
+    v.load();
+  }
+  sel.style.display = _previewItems.length > 1 ? "block" : "none";
+}
+
+function setPreviewClips(items) {
+  _previewItems = items || [];
+  const sel = $("previewClipSelect");
+  const previous = parseInt(sel.value);
+  sel.innerHTML = "";
+  _previewItems.forEach((c, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = `${c.project}/${c.name}`;
+    sel.appendChild(o);
+  });
+  const idx = Number.isInteger(previous) && previous >= 0 && previous < _previewItems.length
+    ? previous : 0;
+  sel.value = String(idx);
+  setPreviewVideo(_previewItems.length ? idx : -1);
+}
+
+$("previewClipSelect").onchange = () => {
+  setPreviewVideo(parseInt($("previewClipSelect").value));
+};
+
 async function loadClips(project) {
   let url = "/api/clips";
   if (project) url += `?project=${encodeURIComponent(project)}`;
   const r = await fetch(url);
   const items = await r.json();
+  setPreviewClips(items);
   const box = $("clips");
   box.innerHTML = "";
   if (!items.length) {
