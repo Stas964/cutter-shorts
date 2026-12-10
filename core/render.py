@@ -341,8 +341,9 @@ def ass_for_clip(transcript: dict, start: float, end: float, dest: Path,
     подписываются в самом начале (0..hook_dur/time_scale), чтобы хук тоже был
     с субтитрами, а основная история шла после него.
 
-    Шрифт, размер, цвета, обводка, тень и анимация у хука и основной истории
-    общие. Отличаются только позиция (хук по центру), жирность и сила pop.
+    Шрифт, размер, цвета, обводка, тень, анимация и разбивка на строки у хука
+    и основной истории общие. Отличаются только позиция (хук по центру),
+    жирность и сила pop.
     """
     lines = [
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920",
@@ -355,14 +356,14 @@ def ass_for_clip(transcript: dict, start: float, end: float, dest: Path,
     ]
 
     # 1. Хук в начале (в исходном времени видео: start + hook_start).
-    #    Держим хук одной строкой (до 8 слов), чтобы вопрос не рвался.
+    #    Разбивка на строки — та же, что у основной истории.
     if hook_start is not None and hook_dur > 0:
         hook_abs_start = start + hook_start
         hook_words = _collect_region_words(
             transcript, hook_abs_start, hook_abs_start + hook_dur, time_scale, 0.0,
         )
         _append_caption_events(
-            lines, hook_words, max(max_words_per_line, 8), highlight_color,
+            lines, hook_words, max_words_per_line, highlight_color,
             style="Hook", animation=animation, strong=True,
         )
 
