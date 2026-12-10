@@ -150,16 +150,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <input type="number" id="HOOK_SEC" step="0.5" min="0" max="30">
         <label>HOOK_PAUSE</label>
         <input type="number" id="HOOK_PAUSE" step="0.05" min="0" max="5">
-        <label>CLIP_MIN_SEC</label>
-        <input type="number" id="CLIP_MIN_SEC" step="10" min="30" max="1200">
-        <label>CLIP_TARGET_MIN_SEC</label>
-        <input type="number" id="CLIP_TARGET_MIN_SEC" step="10" min="30" max="1800">
-        <label>CLIP_TARGET_MAX_SEC</label>
-        <input type="number" id="CLIP_TARGET_MAX_SEC" step="10" min="30" max="1800">
-        <label>CLIP_MAX_SEC</label>
-        <input type="number" id="CLIP_MAX_SEC" step="10" min="30" max="3600">
+        <label>CLIP_COUNT</label>
+        <input type="number" id="CLIP_COUNT" step="1" min="1" max="50">
       </div>
-      <div class="hint">Clip length is in SOURCE seconds, before VOICE_SPEED.</div>
+      <div class="hint">Сколько серий сделать из видео. LLM сам делит историю на это число глав и подбирает границы по смыслу.</div>
     </div>
 
     <div class="section">
@@ -310,8 +304,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 <script>
 const $ = (id) => document.getElementById(id);
 const envKeys = [
-  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE",
-  "CLIP_MIN_SEC","CLIP_TARGET_MIN_SEC","CLIP_TARGET_MAX_SEC","CLIP_MAX_SEC",
+  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE","CLIP_COUNT",
   "WITH_SUBTITLES","SUBS_FONT",
   "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE","SUBS_ANIMATION",
   "SUBS_OUTLINE","SUBS_SHADOW",

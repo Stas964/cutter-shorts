@@ -19,20 +19,36 @@ TEMPERATURE = 0.2
 REQUEST_TIMEOUT = 600
 MAX_TOKENS = 6000
 
-# Длина серии задаётся в секундах ИСХОДНОГО видео (до ускорения VOICE_SPEED).
-# Значения можно переопределить в .env: CLIP_MIN_SEC, CLIP_TARGET_MIN_SEC,
-# CLIP_TARGET_MAX_SEC, CLIP_MAX_SEC.
-MAX_CLIP_SEC = 370.0        # Максимальная длина клипа (6 минут исходника)
-MIN_CLIP_SEC = 240.0        # Ниже этого эпизод склеивается с соседями
-TARGET_CLIP_MIN_SEC = 290.0  # Целевой диапазон длины серии
-TARGET_CLIP_MAX_SEC = 330.0
+# Сколько серий нужно получить из видео. Единственный параметр нарезки:
+# остальные ограничения по длине выводятся из общего времени и этого числа.
+# Значение переопределяется в .env: CLIP_COUNT.
+TARGET_CLIP_COUNT = 4
+
+# Производные ограничения длины (в секундах ИСХОДНОГО видео, до VOICE_SPEED).
+# Пересчитываются в split_into_clips() от длительности транскрипта и CLIP_COUNT.
+MAX_CLIP_SEC = 0.0
+MIN_CLIP_SEC = 0.0
+TARGET_CLIP_MIN_SEC = 0.0
+TARGET_CLIP_MAX_SEC = 0.0
 MIN_SIMILARITY = 40       # Порог совпадения, ниже которого считаем, что поиск не удался
 HOOK_MIN_SCORE = 70       # Минимальное сходство, чтобы хук вообще считался найденным
 HOOK_MIN_COVERAGE = 0.5   # Доля слов хука, реально найденных в тексте
 # Хук, начинающийся в самом начале клипа, дублирует первые секунды серии.
 # Такой хук не нужен: лучше показать серию без него.
 HOOK_MIN_OFFSET_SEC = 1.0
-CLIP_SPLIT_VERSION = 9    # v9: хук в начале клипа отключается как дубль
+CLIP_SPLIT_VERSION = 10   # v10: нарезка по желаемому числу серий, а не по 4 лимитам
+
+
+def clip_limits(total_sec: float) -> tuple[float, float, float, float]:
+    """Ограничения длины серии (min, target_min, target_max, max) в секундах.
+
+    Всё выводится из CLIP_COUNT и длительности истории: пользователь задаёт
+    только желаемое число серий. Диапазон вокруг средней длины нужен лишь
+    как страховка, чтобы LLM не сделала один огрызок или непомерно длинную часть.
+    """
+    count = max(1, int(TARGET_CLIP_COUNT))
+    avg = max(1.0, float(total_sec) / count)
+    return avg * 0.60, avg * 0.80, avg * 1.20, avg * 1.60
 
 # Слова, с которых начинается вопрос (для поиска хука без «?»).
 _QUESTION_WORDS = {
@@ -72,9 +88,9 @@ RULES:
    - Split at natural story beats: a reveal, a betrayal, a confrontation, a twist,
      a decision, a turning point.
    - Each chapter must be one self-contained episode with its own mini-arc.
-   - Target <<TARGET_MIN>>-<<TARGET_MAX>> seconds of speech per episode. Add up
-     the durations shown next to segments; do not make an episode much longer
-     or shorter.
+   - The transcript must become exactly <<CLIP_COUNT>> episodes.
+   - Target about <<TARGET_AVG>> seconds of speech per episode. Add up the
+     durations shown next to segments; keep episodes close to that length.
    - Never make an episode shorter than ~<<MIN_SEC>> seconds; short fragments are not episodes.
    - Never cut in the middle of a scene, argument or explanation.
    - The END of each episode must be a cliffhanger: a shocking line, a reveal,
@@ -154,20 +170,18 @@ def _call_llm_text(system_prompt: str, user_prompt: str, *,
 
 
 def split_signature() -> str:
-    """Ключ кэша нарезки: версия логики + текущие лимиты длины."""
-    return (
-        f"{CLIP_SPLIT_VERSION}:"
-        f"{MIN_CLIP_SEC:.0f}:{TARGET_CLIP_MIN_SEC:.0f}:"
-        f"{TARGET_CLIP_MAX_SEC:.0f}:{MAX_CLIP_SEC:.0f}"
-    )
+    """Ключ кэша нарезки: версия логики + желаемое число серий."""
+    return f"{CLIP_SPLIT_VERSION}:{max(1, int(TARGET_CLIP_COUNT))}"
 
 
 def _system_prompt() -> str:
     """Подставляет актуальные лимиты длины в системный промпт."""
+    count = max(1, int(TARGET_CLIP_COUNT))
+    avg = (TARGET_CLIP_MIN_SEC + TARGET_CLIP_MAX_SEC) / 2.0 if count else 0
     return (
         _SYSTEM_PROMPT
-        .replace("<<TARGET_MIN>>", str(int(TARGET_CLIP_MIN_SEC)))
-        .replace("<<TARGET_MAX>>", str(int(TARGET_CLIP_MAX_SEC)))
+        .replace("<<CLIP_COUNT>>", str(count))
+        .replace("<<TARGET_AVG>>", str(int(round(avg))))
         .replace("<<MIN_SEC>>", str(int(MIN_CLIP_SEC)))
     )
 
@@ -1100,6 +1114,10 @@ def find_segment_id(segments: list, quote: str, start_hint: int = 0,
 
 
 def split_into_clips(transcript: dict) -> list:
+    # Ограничения длины выводятся из длительности истории и CLIP_COUNT.
+    # Ниже ими пользуются все вспомогательные функции нарезки.
+    global MIN_CLIP_SEC, TARGET_CLIP_MIN_SEC, TARGET_CLIP_MAX_SEC, MAX_CLIP_SEC
+
     segments = transcript.get("segments") or []
     if not segments:
         raise ValueError("Transcript has no segments")
@@ -1107,13 +1125,15 @@ def split_into_clips(transcript: dict) -> list:
     flat_text, word_to_seg, word_times = _build_flat_text(segments)
 
     total_sec = float(segments[-1]["end"]) - float(segments[0]["start"])
-    est_lo = max(1, math.ceil(total_sec / MAX_CLIP_SEC))
-    est_hi = max(est_lo, math.ceil(total_sec / TARGET_CLIP_MIN_SEC))
+    MIN_CLIP_SEC, TARGET_CLIP_MIN_SEC, TARGET_CLIP_MAX_SEC, MAX_CLIP_SEC = \
+        clip_limits(total_sec)
+
+    count = max(1, int(TARGET_CLIP_COUNT))
+    avg_sec = total_sec / count
 
     user_prompt = (
         f"Transcript duration: {_fmt_ts(total_sec)}.\n"
-        f"Target: {est_lo}-{est_hi} episodes, "
-        f"{int(TARGET_CLIP_MIN_SEC)}-{int(TARGET_CLIP_MAX_SEC)} seconds each."
+        f"Target: exactly {count} episodes, about {int(round(avg_sec))} seconds each."
         f" (Never shorter than ~{int(MIN_CLIP_SEC)} seconds.)\n\n"
         f"Here is the transcript with segment numbers and timecodes:\n"
         f"{_format_segments(segments)}\n\n"

@@ -142,7 +142,7 @@ def _transcript_cache_ok(cached, signature: str | None = None) -> bool:
     return True
 
 
-def _clips_cache_ok(cached) -> bool:
+def _clips_cache_ok(cached, transcript: dict | None = None) -> bool:
     """Кэш клипов актуален только если в нём есть относительный таймкод хука.
 
     Старые кэши (DEBUG_MODE) хранили только абсолютный hook_time и из-за этого
@@ -154,6 +154,11 @@ def _clips_cache_ok(cached) -> bool:
     """
     if not isinstance(cached, list) or not cached:
         return False
+    max_sec = 0.0
+    segments = (transcript or {}).get("segments") or []
+    if len(segments) >= 2:
+        total_sec = float(segments[-1]["end"]) - float(segments[0]["start"])
+        max_sec = llm_mod.clip_limits(total_sec)[3]
     for c in cached:
         if not isinstance(c, dict) or "hook_time_rel" not in c:
             return False
@@ -165,8 +170,8 @@ def _clips_cache_ok(cached) -> bool:
         if not isinstance(dbg, dict) or "hook_source" not in dbg:
             return False
         # Старые кэши могли содержать клип на 15+ минут (последний тянулся до
-        # конца видео). Такие клипы пересобираются на серии ≤ CLIP_MAX_SEC.
-        if float(c.get("duration") or 0) > llm_mod.MAX_CLIP_SEC + 0.5:
+        # конца видео). Такие клипы пересобираются на серии ≤ рассчитанного максимума.
+        if max_sec > 0 and float(c.get("duration") or 0) > max_sec + 0.5:
             return False
     return True
 
@@ -413,20 +418,14 @@ def _apply_llm_env(env: dict[str, str]) -> None:
     llm_mod.LLM_MODEL = env.get("LLM_MODEL", "local-model")
     llm_mod.REQUEST_TIMEOUT = int(env.get("LLM_TIMEOUT", "600"))
 
-    # Длина серии: секунды исходного видео (до VOICE_SPEED). Пустое/битое
-    # значение оставляет дефолт из core/LLM.py.
-    def _clip_sec(key: str, current: float) -> float:
-        value = _env_opt_float(env, key)
-        return float(value) if value is not None and value > 0 else current
-
-    llm_mod.MIN_CLIP_SEC = _clip_sec("CLIP_MIN_SEC", llm_mod.MIN_CLIP_SEC)
-    llm_mod.TARGET_CLIP_MIN_SEC = _clip_sec(
-        "CLIP_TARGET_MIN_SEC", llm_mod.TARGET_CLIP_MIN_SEC,
-    )
-    llm_mod.TARGET_CLIP_MAX_SEC = _clip_sec(
-        "CLIP_TARGET_MAX_SEC", llm_mod.TARGET_CLIP_MAX_SEC,
-    )
-    llm_mod.MAX_CLIP_SEC = _clip_sec("CLIP_MAX_SEC", llm_mod.MAX_CLIP_SEC)
+    # Число серий: единственный параметр нарезки. Ограничения по длине
+    # выводятся в core/LLM.py из длительности транскрипта и этого числа.
+    value = env.get("CLIP_COUNT", "").strip()
+    try:
+        count = int(value) if value else llm_mod.TARGET_CLIP_COUNT
+    except ValueError:
+        count = llm_mod.TARGET_CLIP_COUNT
+    llm_mod.TARGET_CLIP_COUNT = max(1, min(50, count))
 
     llm_mod._client = None
 
@@ -485,7 +484,7 @@ async def step_llm():
 
     # 1. Проверяем кэш
     cached = load_cache(STATE.project_slug, "clips")
-    if cached and not _clips_cache_ok(cached):
+    if cached and not _clips_cache_ok(cached, STATE.transcript):
         STATE.log_line("LLM: clips cache is outdated (no relative hook), regenerating")
         cached = None
     if cached:
@@ -962,7 +961,7 @@ async def get_settings():
 @app.post("/api/settings")
 async def save_settings(payload: dict):
     allowed = {
-        "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC", "HOOK_PAUSE",
+        "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC", "HOOK_PAUSE", "CLIP_COUNT",
         "SUBS_FONT", "SUBS_FONT_SIZE", "SUBS_MARGIN_V",
         "SUBS_MAX_WORDS_PER_LINE", "SUBS_ANIMATION", "SUBS_OUTLINE",
         "SUBS_SHADOW", "WITH_SUBTITLES", "SKIP_ADS",
