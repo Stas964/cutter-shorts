@@ -465,6 +465,15 @@ async function uploadFile(file) {
   }
 }
 
+// Промах мимо зоны загрузки раньше заставлял браузер открывать локальный файл
+// (file:///C:/...), на что он ругается «may not load or link to file:///».
+// Гасим действие по умолчанию для перетаскивания файлов по всей странице.
+function _isFileDrag(e) {
+  return Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes("Files");
+}
+window.addEventListener("dragover", (e) => { if (_isFileDrag(e)) e.preventDefault(); });
+window.addEventListener("drop", (e) => { if (_isFileDrag(e)) e.preventDefault(); });
+
 /* ---------- log ---------- */
 // Автопрокрутка только если пользователь уже внизу лога. Если он прокрутил
 // вверх, чтобы читать, новые строки не должны дёргать вид.
