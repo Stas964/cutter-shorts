@@ -27,11 +27,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
            padding: 20px; margin-bottom: 16px; }
 .section h3 { font-size: 11px; font-weight: 600; color: #888; text-transform: uppercase;
               letter-spacing: 1px; margin-bottom: 16px; }
-.grid { display: grid; grid-template-columns: 200px 1fr; gap: 10px 16px; align-items: center; }
+.grid { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr);
+        gap: 10px 16px; align-items: center; }
 .grid label { font-size: 12px; color: #bbb; letter-spacing: 0.3px; }
 .grid input, .grid select { background: #0f0f12; border: 1px solid #2a2a30; color: #e5e5e5;
                             padding: 7px 10px; border-radius: 6px; font-size: 12px;
-                            font-family: inherit; }
+                            font-family: inherit; width: 100%; min-width: 0; }
 .grid input:focus, .grid select:focus { outline: none; border-color: #ff8800; }
 .btn { background: #23232a; color: #ddd;
        border: 1px solid #ff8800;
@@ -65,34 +66,42 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 .progress-bar { height: 100%; background: #ff8800; transition: width 0.3s; width: 0%; }
 #panel-edit { display: flex; overflow: hidden; padding: 20px 24px; }
 #panel-edit.hidden { display: none; }
-.edit-layout { display: flex; gap: 20px; width: 100%; min-height: 0; }
-.edit-left { flex: 1; min-width: 0; overflow-y: auto; padding-right: 8px; }
-.edit-right { width: 380px; flex-shrink: 0; display: flex; flex-direction: column;
-              gap: 14px; min-height: 0; }
+.edit-layout { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+               gap: 20px; width: 100%; min-height: 0; }
+.edit-left { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+             padding-right: 8px; }
+.edit-right { min-width: 0; min-height: 0; display: flex; flex-direction: column;
+              gap: 14px; }
 .edit-right .section { margin-bottom: 0; }
 .preview-section { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .preview-body { flex: 1; min-height: 0; display: flex; align-items: center;
-                justify-content: center; }
+                justify-content: center; background: #0a0a0e; border: 1px solid #232329;
+                border-radius: 8px; padding: 10px; }
 .phone { position: relative; height: 100%; aspect-ratio: 9/16; max-width: 100%;
          background: linear-gradient(180deg, #1a1a24 0%, #0a0a10 100%);
          border: 1px solid #2a2a30; border-radius: 10px; overflow: hidden; }
 .phone video { position: absolute; inset: 0; width: 100%; height: 100%;
                object-fit: cover; background: #000; }
+.phone .sub-stage { position: absolute; top: 0; left: 0; width: 1080px; height: 1920px;
+                    transform-origin: top left; pointer-events: none; }
 .phone .cap {
   position: absolute; left: 0; right: 0; text-align: center;
-  line-height: 1.05; font-weight: bold; padding: 0 6px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  paint-order: stroke fill; pointer-events: none;
+  line-height: 1.05; font-weight: bold; padding: 0 40px;
+  white-space: normal; overflow-wrap: break-word;
+  paint-order: stroke fill;
 }
 .log-section { flex: 0 0 auto; }
 .log-section .log { height: 240px; }
+@media (min-width: 1151px) and (max-height: 820px) {
+  .log-section .log { height: 170px; }
+}
 @media (max-width: 1150px) {
-  #panel-edit { flex-direction: column; overflow-y: auto; }
-  .edit-layout { flex-direction: column; }
+  #panel-edit { display: block; overflow-y: auto; }
+  .edit-layout { display: block; }
   .edit-left { overflow: visible; padding-right: 0; }
-  .edit-right { width: 100%; }
-  .preview-body { flex: 0 0 auto; }
-  .phone { height: 420px; }
+  .edit-right { margin-top: 20px; }
+  .preview-body { padding: 12px; }
+  .phone { height: min(70vh, 520px); aspect-ratio: 9/16; }
 }
 .project-card { background: #18181c; border: 1px solid #2a2a30; border-radius: 8px;
                 padding: 18px; margin-bottom: 14px; }
@@ -166,7 +175,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <label>CLIP_COUNT</label>
         <input type="number" id="CLIP_COUNT" step="1" min="1" max="50">
       </div>
-      <div class="hint">Сколько серий сделать из видео. LLM сам делит историю на это число глав и подбирает границы по смыслу.</div>
+      <div class="hint">How many episodes to make from the video. The LLM splits the story into that many chapters at natural story beats.</div>
     </div>
 
     <div class="section">
@@ -199,7 +208,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <label>SUBS_HIGHLIGHT_COLOR</label>
         <input type="text" id="SUBS_HIGHLIGHT_COLOR" placeholder="&amp;H0000FFFF">
       </div>
-      <div class="hint">Эти настройки общие для основной истории и хука: хук использует тот же шрифт, размер, цвета, обводку и анимацию, но показывается по центру и с усиленным появлением.</div>
+      <div class="hint">Shared by the story and the hook: the hook uses the same font, size, colors, outline and animation, but stays centered and pops harder.</div>
     </div>
 
     <div class="section">
@@ -262,7 +271,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <label>MUSIC_FILE</label>
         <input type="text" id="MUSIC_FILE" placeholder="empty: random from MUSIC_DIR">
       </div>
-      <div class="hint">0 = выключено. Один трек на видео, royalty-free инструментал без вокала. Папка music/ в корне проекта.</div>
+      <div class="hint">0 = off. One track per video, royalty-free instrumental without vocals. The music/ folder sits in the project root.</div>
     </div>
 
     <div class="section">
@@ -279,11 +288,11 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <label>COVER_TOPIC</label>
         <input type="text" id="COVER_TOPIC" placeholder="empty: no badge (e.g. Reddit)">
         <label>COVER_PART_TEMPLATE</label>
-        <input type="text" id="COVER_PART_TEMPLATE" placeholder="Часть {n}  (есть {n} и {total})">
+        <input type="text" id="COVER_PART_TEMPLATE" placeholder="Part {n}  (has {n} and {total})">
         <label>COVER_FONT</label>
         <input type="text" id="COVER_FONT" placeholder="Arial Black">
       </div>
-      <div class="hint">Обложка = первый кадр, без сдвига звука и субтитров. Фон не рисуется: подписи ложатся прямо на кадр. COVER_TOPIC — служебная плашка с темой (напр. Reddit).</div>
+      <div class="hint">Cover = the first frame, with no audio or subtitle shift. No background is drawn: labels go straight onto the frame. COVER_TOPIC is a service badge with the topic (e.g. Reddit).</div>
     </div>
 
     <div class="section">
@@ -303,13 +312,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
           <div class="preview-body">
             <div class="phone" id="subFrame">
               <video id="previewVideo" controls playsinline preload="metadata" style="display:none"></video>
-              <div class="cap" id="subCap">
-                <span>sample</span> <span class="hl" id="subHl">highlighted</span> <span>word</span>
+              <div class="sub-stage" id="subStage">
+                <div class="cap" id="subCap">
+                  <span>sample</span> <span class="hl" id="subHl">highlighted</span> <span>word</span>
+                </div>
               </div>
             </div>
           </div>
           <select id="previewClipSelect" style="margin-top:10px;display:none"></select>
-          <div class="hint">Превью субтитров: шрифт, размер, позиция, цвета, обводка и тень. Положение сдвигается по SUBS_MARGIN_V; анимация видна только в готовом ролике.</div>
+          <div class="hint">Subtitle preview: font, size, position, colors, outline and shadow. Position follows SUBS_MARGIN_V; animation is only visible in the rendered clip.</div>
         </div>
 
         <div class="section log-section">
@@ -375,34 +386,59 @@ function assColorToCss(value, fallback) {
 }
 
 function updateSubPreview() {
-  const font = $("SUBS_FONT").value || "Arial";
-  const size = parseInt($("SUBS_FONT_SIZE").value) || 64;
-  const margin = parseInt($("SUBS_MARGIN_V").value) || 200;
-  const outline = parseInt($("SUBS_OUTLINE").value) || 0;
-  const shadow = parseInt($("SUBS_SHADOW").value) || 0;
+  const intVal = (id, fallback) => {
+    const el = $(id);
+    const n = el ? parseInt(el.value, 10) : NaN;
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const font = ($("SUBS_FONT") || {}).value || "Arial";
+  const size = intVal("SUBS_FONT_SIZE", 64);
+  const margin = intVal("SUBS_MARGIN_V", 200);
+  const outline = intVal("SUBS_OUTLINE", 0);
+  const shadow = intVal("SUBS_SHADOW", 0);
   const enabled = $("WITH_SUBTITLES").value === "true";
 
   const frame = $("subFrame");
+  const stage = $("subStage");
   const cap = $("subCap");
   if (!enabled) { cap.style.display = "none"; return; }
   cap.style.display = "block";
 
-  const frameH = frame.clientHeight || 284;
-  const scale = frameH / 1920;
-  const scaledSize = Math.max(6, size * scale);
-  const scaledMargin = margin * scale;
+  // Превью — это не 1080x1920: рисуем субтитры в реальной ASS-системе
+  // координат (1080x1920) и масштабируем весь слой под размер превью.
+  // Так шрифт, отступ, обводка и тень всегда пропорциональны кадру.
+  const fw = frame.clientWidth;
+  const fh = frame.clientHeight;
+  if (!fw || !fh) return;
+  const scale = Math.min(fw / 1080, fh / 1920);
+  stage.style.transform = `scale(${scale})`;
+  stage.style.left = `${(fw - 1080 * scale) / 2}px`;
+  stage.style.top = `${(fh - 1920 * scale) / 2}px`;
+
+  const val = (id, fallback) => { const el = $(id); return el ? el.value : fallback; };
+
+  // Образец показывает ровно столько слов, сколько реально попадает в строку,
+  // и подсвечивает последнее — как активное слово в готовом ролике.
+  const maxWords = Math.max(1, Math.min(intVal("SUBS_MAX_WORDS_PER_LINE", 3), 3));
+  const words = ["sample", "bold", "word"].slice(0, maxWords);
+  const key = words.join(" ");
+  if (cap.dataset.sample !== key) {
+    cap.dataset.sample = key;
+    cap.innerHTML = words.map((w, i) =>
+      i === words.length - 1
+        ? `<span class="hl" id="subHl">${w}</span>`
+        : `<span>${w}</span>`
+    ).join(" ");
+  }
 
   cap.style.fontFamily = font;
-  cap.style.fontSize = scaledSize + "px";
-  cap.style.bottom = scaledMargin + "px";
-  const val = (id, fallback) => { const el = $(id); return el ? el.value : fallback; };
+  cap.style.fontSize = size + "px";
+  cap.style.bottom = margin + "px";
   cap.style.color = assColorToCss(val("SUBS_BASE_COLOR", ""), "#ffffff");
   $("subHl").style.color = assColorToCss(val("SUBS_HIGHLIGHT_COLOR", ""), "#ffff00");
-  cap.style.webkitTextStroke = outline > 0
-    ? `${Math.max(0.4, outline * scale)}px #000000`
-    : "0";
+  cap.style.webkitTextStroke = outline > 0 ? `${outline}px #000000` : "0";
   cap.style.textShadow = shadow > 0
-    ? `${Math.max(0.5, shadow * scale)}px ${Math.max(0.5, shadow * scale)}px 0 rgba(0,0,0,.55)`
+    ? `${shadow}px ${shadow}px 0 rgba(0,0,0,.55)`
     : "none";
 }
 
@@ -415,6 +451,14 @@ function updateSubPreview() {
   }
 });
 window.addEventListener("resize", updateSubPreview);
+
+// Превью меняет размер не только при resize окна: колонка тянется, клип
+// загружается, шрифт подменяется. Пересчитываем масштаб по фактическому размеру.
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => updateSubPreview());
+  const frameEl = $("subFrame");
+  if (frameEl) ro.observe(frameEl);
+}
 
 /* ---------- settings ---------- */
 // Чтение clientHeight до события load заставляет Firefox принудительно
@@ -820,7 +864,7 @@ window.editClip = async (slug, index) => {
   const clip = (d.clips || []).find(c => c.index === index);
   if (!clip) return;
 
-  const part = prompt("Part label (e.g. Начало, Поворот, Финал):", clip.part || "");
+  const part = prompt("Part label (e.g. Beginning, Turning point, Finale):", clip.part || "");
   if (part === null) return;
   const description = prompt("Description:", clip.description || "");
   if (description === null) return;
