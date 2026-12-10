@@ -332,14 +332,8 @@ def ass_for_clip(transcript: dict, start: float, end: float, dest: Path,
                  highlight_color: str = "&H0000FFFF", base_color: str = "&H00FFFFFF",
                  font_name: str = "Arial", time_scale: float = 1.0, time_offset: float = 0.0,
                  hook_start: float | None = None, hook_dur: float = 0.0,
-                 animation: str = "pop",
-                 hook_font_name: str | None = None,
-                 hook_font_size: int = 0,
-                 hook_color: str = "&H0000FFFF",
-                 hook_highlight_color: str = "&H000000FF",
-                 hook_outline: int = 6,
-                 hook_shadow: int = 3,
-                 hook_alignment: int = 5) -> Path:
+                 animation: str = "pop", outline: int = 4,
+                 shadow: int = 2) -> Path:
     """Генерирует ASS.
 
     time_offset сдвигает субтитры основной истории (для синхронизации с хуком).
@@ -347,23 +341,16 @@ def ass_for_clip(transcript: dict, start: float, end: float, dest: Path,
     подписываются в самом начале (0..hook_dur/time_scale), чтобы хук тоже был
     с субтитрами, а основная история шла после него.
 
-    Для хука используется отдельный стиль Hook: крупнее, ярче, по центру и с
-    более сильной анимацией появления. Основная история — обычный стиль Default.
+    Шрифт, размер, цвета, обводка, тень и анимация у хука и основной истории
+    общие. Отличаются только позиция (хук по центру), жирность и сила pop.
     """
-    hook_font_name = hook_font_name or font_name
-    hook_font_size = (
-        int(hook_font_size) if hook_font_size and hook_font_size > 0
-        else int(round(font_size * 1.35))
-    )
-    hook_alignment = int(hook_alignment) if 1 <= int(hook_alignment) <= 9 else 5
-
     lines = [
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920",
         "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Default,{font_name},{font_size},{base_color},{highlight_color},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,4,2,2,40,40,{margin_v},1",
-        f"Style: Hook,{hook_font_name},{hook_font_size},{hook_color},{hook_highlight_color},&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{hook_outline},{hook_shadow},{hook_alignment},40,40,0,1",
+        f"Style: Default,{font_name},{font_size},{base_color},{highlight_color},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,{outline},{shadow},2,40,40,{margin_v},1",
+        f"Style: Hook,{font_name},{font_size},{base_color},{highlight_color},&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{outline},{shadow},5,40,40,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
     ]
 
@@ -375,7 +362,7 @@ def ass_for_clip(transcript: dict, start: float, end: float, dest: Path,
             transcript, hook_abs_start, hook_abs_start + hook_dur, time_scale, 0.0,
         )
         _append_caption_events(
-            lines, hook_words, max(max_words_per_line, 8), hook_highlight_color,
+            lines, hook_words, max(max_words_per_line, 8), highlight_color,
             style="Hook", animation=animation, strong=True,
         )
 
@@ -459,13 +446,8 @@ def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path
             time_scale=1.0 / speed, time_offset=actual_offset,
             hook_start=hook_time, hook_dur=hook_dur,
             animation=settings.subs_animation,
-            hook_font_name=settings.hook_subs_font or None,
-            hook_font_size=settings.hook_subs_font_size,
-            hook_color=settings.hook_subs_color,
-            hook_highlight_color=settings.hook_subs_highlight_color,
-            hook_outline=settings.hook_subs_outline,
-            hook_shadow=settings.hook_subs_shadow,
-            hook_alignment=settings.hook_subs_alignment,
+            outline=settings.subs_outline,
+            shadow=settings.subs_shadow,
         )
     
     return make_vertical_and_subs(raw, attention, media, ass, out, settings, work,
