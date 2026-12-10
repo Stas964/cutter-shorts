@@ -365,6 +365,13 @@ function updateSubPreview() {
 window.addEventListener("resize", updateSubPreview);
 
 /* ---------- settings ---------- */
+// Чтение clientHeight до события load заставляет Firefox принудительно
+// пересчитать layout и ругаться в консоли. Ждём полной загрузки страницы.
+function whenLoaded(fn) {
+  if (document.readyState === "complete") fn();
+  else window.addEventListener("load", fn, { once: true });
+}
+
 async function loadSettings() {
   const r = await fetch("/api/settings");
   const d = await r.json();
@@ -409,7 +416,7 @@ async function loadSettings() {
     }
   });
 
-  updateSubPreview();
+  whenLoaded(updateSubPreview);
 }
 
 async function saveSettings(silent = false) {
@@ -459,17 +466,25 @@ async function uploadFile(file) {
 }
 
 /* ---------- log ---------- */
+// Автопрокрутка только если пользователь уже внизу лога. Если он прокрутил
+// вверх, чтобы читать, новые строки не должны дёргать вид.
+function _logPinned(log) {
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+}
+
 function logLine(text, cls) {
   const log = $("log");
+  const pinned = _logPinned(log);
   const div = document.createElement("div");
   if (cls) div.className = cls;
   div.textContent = text;
   log.appendChild(div);
-  log.scrollTop = log.scrollHeight;
+  if (pinned) log.scrollTop = log.scrollHeight;
 }
 
 function syncLog(lines) {
   const log = $("log");
+  const pinned = _logPinned(log);
   if (lines.length < _lastLogLen) {
     log.innerHTML = "";
     _lastLogLen = 0;
@@ -488,7 +503,7 @@ function syncLog(lines) {
     log.appendChild(div);
   }
   _lastLogLen = lines.length;
-  log.scrollTop = log.scrollHeight;
+  if (pinned) log.scrollTop = log.scrollHeight;
 }
 
 /* ---------- SSE ---------- */
