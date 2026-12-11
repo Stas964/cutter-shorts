@@ -172,10 +172,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         <input type="number" id="HOOK_SEC" step="0.5" min="0" max="30">
         <label>HOOK_PAUSE</label>
         <input type="number" id="HOOK_PAUSE" step="0.05" min="0" max="5">
+        <label>HOOK_FIRST_CLIP</label>
+        <select id="HOOK_FIRST_CLIP"><option value="true">Yes</option><option value="false">No</option></select>
         <label>CLIP_COUNT</label>
         <input type="number" id="CLIP_COUNT" step="1" min="1" max="50">
       </div>
-      <div class="hint">How many episodes to make from the video. The LLM splits the story into that many chapters at natural story beats.</div>
+      <div class="hint">How many episodes to make from the video. The LLM splits the story into that many chapters at natural story beats. Turn HOOK_FIRST_CLIP off to start the first episode without a hook teaser.</div>
     </div>
 
     <div class="section">
@@ -345,7 +347,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 <script>
 const $ = (id) => document.getElementById(id);
 const envKeys = [
-  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE","CLIP_COUNT",
+  "VIDEO_PATH","VOICE_SPEED","HOOK_SEC","HOOK_PAUSE","HOOK_FIRST_CLIP","CLIP_COUNT",
   "WITH_SUBTITLES","SUBS_FONT",
   "SUBS_FONT_SIZE","SUBS_MARGIN_V","SUBS_MAX_WORDS_PER_LINE","SUBS_ANIMATION",
   "SUBS_OUTLINE","SUBS_SHADOW","SUBS_BASE_COLOR","SUBS_HIGHLIGHT_COLOR",

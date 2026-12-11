@@ -629,6 +629,7 @@ async def step_render(video_path: Path):
     if hook_pause is None:
         hook_pause = 0.35
     hook_pause = max(0.0, hook_pause)
+    hook_first_clip = _env_bool("HOOK_FIRST_CLIP", True)
     with_subtitles = env.get("WITH_SUBTITLES", "true").lower() in {"1", "true", "yes", "on"}
 
     attention_dir = ROOT / env.get("ATTENTION_DIR", "backgrounds/attention")
@@ -726,9 +727,12 @@ async def step_render(video_path: Path):
                 part_text = f"Часть {part_no}"
 
         STATE.current_clip = idx
+        use_hook = bool(clip.get("hook_dur")) and not (idx == 1 and not hook_first_clip)
         hook_dbg = ""
-        if clip.get("hook_dur"):
+        if use_hook:
             hook_dbg = f" hook=+{clip.get('hook_time_rel') or 0:.1f}s/{clip['hook_dur']:.1f}s"
+        elif clip.get("hook_dur") and idx == 1 and not hook_first_clip:
+            hook_dbg = " hook=off(first clip)"
         STATE.log_line(
             f"[{idx}/{total}] {clip['start']:.1f}-{clip['end']:.1f} "
             f"({clip['duration']:.1f}s){hook_dbg}"
@@ -740,7 +744,7 @@ async def step_render(video_path: Path):
         # ускоряется на voice_speed, а хук и пауза добавляются в начало.
         speed = settings.voice_speed if settings.voice_speed > 0 else 1.0
         audio_out_dur = clip["duration"] / speed
-        if clip.get("hook_dur"):
+        if use_hook:
             audio_out_dur += float(clip["hook_dur"]) / speed + hook_pause
         need_media = max(1.0, audio_out_dur - hook_sec)
         media_list = []
@@ -769,7 +773,7 @@ async def step_render(video_path: Path):
                        settings=settings, with_subtitles=with_subtitles,
                        hook_sec=hook_sec, hook_pause=hook_pause,
                        music_track=music_track, cover_path=cover_path,
-                       part_text=part_text):
+                       part_text=part_text, use_hook=use_hook):
             cover = None
             if settings.cover_enabled:
                 try:
@@ -786,6 +790,7 @@ async def step_render(video_path: Path):
                 attention=attention, media=media_list,
                 with_subtitles=with_subtitles, hook_sec=hook_sec,
                 hook_pause=hook_pause, music=music_track, cover=cover,
+                hook_enabled=use_hook,
             )
 
         try:
@@ -961,7 +966,7 @@ async def get_settings():
 @app.post("/api/settings")
 async def save_settings(payload: dict):
     allowed = {
-        "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC", "HOOK_PAUSE", "CLIP_COUNT",
+        "VIDEO_PATH", "VOICE_SPEED", "HOOK_SEC", "HOOK_PAUSE", "HOOK_FIRST_CLIP", "CLIP_COUNT",
         "SUBS_FONT", "SUBS_FONT_SIZE", "SUBS_MARGIN_V",
         "SUBS_MAX_WORDS_PER_LINE", "SUBS_ANIMATION", "SUBS_OUTLINE",
         "SUBS_SHADOW", "SUBS_BASE_COLOR", "SUBS_HIGHLIGHT_COLOR",

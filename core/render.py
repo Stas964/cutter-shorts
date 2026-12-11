@@ -422,14 +422,14 @@ def render_clip(video: Path, clip: dict, transcript: dict, out: Path, work: Path
                 settings: Settings, *, attention: Path | None = None, media: list[Path] | None = None,
                 with_subtitles: bool = True, hook_sec: float = 2.5,
                 hook_pause: float = 0.0, music: Path | None = None,
-                cover: Path | None = None) -> Path:
+                cover: Path | None = None, hook_enabled: bool = True) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     start = float(clip["start"]); end = float(clip["end"])
     raw = work / "raw.mp4"
     extract_clip(video, start, end, raw)
     if not attention or not media: raise ValueError("нужны attention и media")
 
-    hook_time, hook_dur = _resolve_hook(clip, start, end)
+    hook_time, hook_dur = _resolve_hook(clip, start, end) if hook_enabled else (None, 0.0)
     speed = settings.voice_speed if settings.voice_speed > 0 else 1.0
     hook_pause = max(0.0, float(hook_pause or 0.0))
 
