@@ -86,6 +86,20 @@ def duration(path: str | Path) -> float:
         return 0.0
 
 
+def video_size(path: str | Path) -> tuple[int, int]:
+    """Возвращает (ширина, высота) видеопотока; (0, 0) если не удалось."""
+    try:
+        out = subprocess.run(
+            [_bin("ffprobe"), "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(path)],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        w, h = out.split("x")[:2]
+        return int(w), int(h)
+    except Exception:
+        return 0, 0
+
+
 _LOUDNORM_RE = re.compile(r"\{[^{}]*\"input_i\"[^{}]*\}", re.S)
 
 

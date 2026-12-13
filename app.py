@@ -304,6 +304,9 @@ def build_settings() -> Settings:
         crf=_i("CRF", 22),
         loudness_lufs=_f("LOUDNESS_LUFS", -14.0),
         voice_speed=_f("VOICE_SPEED", 1.0),
+        split_screen=env.get("SPLIT_SCREEN", "false").strip().lower()
+        in {"1", "true", "yes", "on"},
+        split_ratio=min(0.8, max(0.2, _f("SPLIT_RATIO", 0.5))),
         subs_font=env.get("SUBS_FONT", "Arial"),
         subs_font_size=_i("SUBS_FONT_SIZE", 64),
         subs_margin_v=_i("SUBS_MARGIN_V", 200),
@@ -971,6 +974,7 @@ async def save_settings(payload: dict):
         "SUBS_MAX_WORDS_PER_LINE", "SUBS_ANIMATION", "SUBS_OUTLINE",
         "SUBS_SHADOW", "SUBS_BASE_COLOR", "SUBS_HIGHLIGHT_COLOR",
         "WITH_SUBTITLES", "SKIP_ADS",
+        "SPLIT_SCREEN", "SPLIT_RATIO",
         "MUSIC_VOLUME", "MUSIC_DUCKING", "MUSIC_DIR", "MUSIC_FILE",
         "COVER_ENABLED", "COVER_TITLE", "COVER_TITLE_LLM",
         "COVER_TITLE_MAX_WORDS", "COVER_TOPIC", "COVER_PART_TEMPLATE",

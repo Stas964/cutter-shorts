@@ -20,6 +20,10 @@ class Settings:
     transition: str = "none"
     transition_seconds: float = 0.0
 
+    # Сплит-экран: сверху оригинальная видеодорожка, снизу фоновый видеоряд.
+    split_screen: bool = False
+    split_ratio: float = 0.5  # доля высоты кадра под оригинал
+
     loudness_lufs: float = -14.0
     voice_speed: float = 1.0
 

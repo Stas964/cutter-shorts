@@ -255,7 +255,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         </select>
         <label>SKIP_ADS</label>
         <select id="SKIP_ADS"><option value="true">Yes</option><option value="false">No</option></select>
+        <label>SPLIT_SCREEN</label>
+        <select id="SPLIT_SCREEN"><option value="true">Yes</option><option value="false">No</option></select>
+        <label>SPLIT_RATIO</label>
+        <input type="number" id="SPLIT_RATIO" step="0.05" min="0.2" max="0.8">
       </div>
+      <div class="hint">Split screen: the original video sits on top, the background footage fills the rest. The original is shown whole; SPLIT_RATIO caps how much of the frame height it may take (0.5 = at most half).</div>
     </div>
 
     <div class="section">
@@ -356,7 +361,8 @@ const envKeys = [
   "COVER_TOPIC","COVER_PART_TEMPLATE","COVER_FONT",
   "PARAKEET_MODEL","PARAKEET_QUANTIZATION","PARAKEET_MODEL_DIR",
   "PARAKEET_USE_VAD","PARAKEET_VAD",
-  "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS"
+  "VIDEO_ENCODER","CRF","PRESET","SKIP_ADS",
+  "SPLIT_SCREEN","SPLIT_RATIO"
 ];
 
 let _es = null;

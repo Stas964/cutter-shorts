@@ -97,6 +97,80 @@ def make_vertical_and_subs(clip: Path, attention: Path, media_list: list[Path],
     parts.append(f"[hook][{media_label}]concat=n=2:v=1:a=0[bgcat]")
     bg_label = "bgcat"
 
+    # 1b. Сплит-экран: верхнюю часть кадра занимает оригинальная видеодорожка,
+    # снизу остаётся фон. Верхний трек повторяет монтаж звука: хук, пауза,
+    # основная история — поэтому картинка не расходится с речью.
+    if settings.split_screen:
+        eff_speed = speed if speed and speed > 0 else 1.0
+        split_clip_dur = ffmpeg.duration(clip)
+        # Верх — сам оригинал во всю ширину (его натуральная высота), но не
+        # больше доли SPLIT_RATIO: вертикальный источник тогда не съест весь кадр.
+        src_w, src_h = ffmpeg.video_size(clip)
+        cap_h = int(round(H * max(0.2, min(0.8, settings.split_ratio))))
+        natural_h = int(round(W * src_h / src_w)) if src_w and src_h else cap_h
+        top_h = min(natural_h, cap_h) if natural_h > 0 else cap_h
+        top_h = max(2, min(H - 2, top_h)) // 2 * 2
+
+        if hook_time is not None and hook_time >= 0:
+            real_hook_dur = hook_dur if hook_dur > 0 else 2.5
+            top_pause = max(0.0, float(hook_pause or 0.0))
+            parts.append(
+                f"[0:v]trim=start={hook_time:.3f}:duration={real_hook_dur:.3f},"
+                f"setpts=PTS-STARTPTS,setpts=PTS/{eff_speed:.6f}[top_hook]"
+            )
+            top_hook_label = "top_hook"
+            if top_pause > 0:
+                parts.append(
+                    f"[top_hook]tpad=stop_mode=clone:stop_duration={top_pause:.3f}[top_hook_p]"
+                )
+                top_hook_label = "top_hook_p"
+            parts.append(
+                f"[0:v]trim=start=0:duration={split_clip_dur:.3f},"
+                f"setpts=PTS-STARTPTS,setpts=PTS/{eff_speed:.6f}[top_main]"
+            )
+            parts.append(
+                f"[{top_hook_label}][top_main]concat=n=2:v=1:a=0[topcat]"
+            )
+        else:
+            parts.append(
+                f"[0:v]trim=start=0:duration={split_clip_dur:.3f},"
+                f"setpts=PTS-STARTPTS,setpts=PTS/{eff_speed:.6f}[topcat]"
+            )
+
+        # Оригинал вписываем целиком, без обрезки. Если он занимает всю ширину
+        # (обычный 16:9), верхняя область ровно равна ему. Высокий источник
+        # упирается в SPLIT_RATIO и центрируется на прозрачной подложке.
+        if src_w and src_h and natural_h <= cap_h:
+            parts.append(
+                f"[topcat]scale={W}:{top_h}:flags=lanczos,setsar=1,"
+                f"fps={F},format=yuv420p[topv]"
+            )
+        elif src_w and src_h:
+            fit = min(W / src_w, top_h / src_h)
+            fit_w = max(2, int(src_w * fit) // 2 * 2)
+            fit_h = max(2, int(src_h * fit) // 2 * 2)
+            fit_w = min(fit_w, W)
+            fit_h = min(fit_h, top_h)
+            pad_x = (W - fit_w) // 2
+            pad_y = (top_h - fit_h) // 2
+            parts.append(
+                f"[topcat]scale={fit_w}:{fit_h}:flags=lanczos,setsar=1,"
+                f"fps={F},format=rgba,"
+                f"pad={W}:{top_h}:{pad_x}:{pad_y}:color=0x00000000[topv]"
+            )
+        else:
+            # Размер источника неизвестен — заполняем область с обрезкой.
+            parts.append(
+                f"[topcat]scale={W}:{top_h}:force_original_aspect_ratio=increase:"
+                f"flags=lanczos,crop={W}:{top_h},setsar=1,fps={F},"
+                f"format=yuv420p[topv]"
+            )
+        parts.append(
+            f"[{bg_label}][topv]overlay=0:0:eof_action=pass:format=auto,"
+            f"format=yuv420p[splitv]"
+        )
+        bg_label = "splitv"
+
     # 2. Аудио (хук + настраиваемая пауза + основная история)
     audio_label = "[audio_out]"
     hook_pause = max(0.0, float(hook_pause or 0.0))
